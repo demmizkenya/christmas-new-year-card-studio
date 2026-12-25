@@ -1,9 +1,5 @@
 import { forwardRef, type CSSProperties } from 'react';
-import {
-  TEMPLATE_PHOTOS,
-  getFontCssFamily,
-  getFontWeightValue,
-} from '../data/design';
+import { TEMPLATE_PHOTOS, getFontWeightValue } from '../data/design';
 import {
   CardConfig,
   getActiveGreeting,
@@ -11,12 +7,15 @@ import {
   getRecipientSalutation,
   getSeasonYear,
 } from '../data/greetings';
-import { computeFittedTypography } from '../lib/cardLayout';
+import { getElementLayout } from '../data/textLayout';
+import { TEMPLATE_METRICS, computeFittedTypography } from '../lib/cardLayout';
+import { resolveTextStyle } from '../lib/textLayoutEngine';
 import {
   CardMessageSection,
   CardSignatureFooter,
   alignToItems,
 } from './CardParts';
+import { FittedText } from './FittedText';
 
 interface GreetingCardProps {
   config: CardConfig;
@@ -50,7 +49,7 @@ const ROOT_STYLE: CSSProperties = {
   userSelect: 'none',
 };
 
-const KICKER_STYLE: CSSProperties = {
+const STATIC_KICKER_STYLE: CSSProperties = {
   margin: 0,
   fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
   fontSize: '10.5px',
@@ -63,7 +62,7 @@ const KICKER_STYLE: CSSProperties = {
 export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
   function GreetingCard({ config }, ref) {
     const greeting = getActiveGreeting(config);
-    const salutation = getRecipientSalutation(
+    const defaultSalutation = getRecipientSalutation(
       config.recipientName,
       config.category,
     );
@@ -74,24 +73,144 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       config.occasion === 'christmas' ? 'Christmas' : 'New Year';
     const dateLabel = `${seasonMonth} ${year}`;
     const recipientLabel = `For ${categoryLabel}`;
-    const sender = config.senderName.trim();
+    const defaultFooterText = `${dateLabel} · ${recipientLabel}`;
+    const layouts = config.textLayouts ?? {};
+
+    // Resolve actual text content for all 7 editable elements (respecting per-element overrides)
+    const kickerText = layouts.kicker?.textOverride ?? greeting.kicker;
+    const headlineText = layouts.headline?.textOverride ?? greeting.headline;
+    const salutationText = layouts.recipient?.textOverride ?? defaultSalutation;
+    const bodyText = greeting.body;
+    const closingText = layouts.closing?.textOverride ?? greeting.closing;
+    const senderText = config.senderName.trim();
+    const footerText = layouts.footer?.textOverride ?? defaultFooterText;
 
     const { bg, primary, secondary, accent } = config.colors;
     const t = config.typography;
-    const fontFamily = getFontCssFamily(t.fontFamily);
     const fontWeight = getFontWeightValue(t.fontWeight);
     const alignCss = alignToItems(t.textAlign);
+    const metrics = TEMPLATE_METRICS[config.templateId];
 
     const fitted = computeFittedTypography({
       templateId: config.templateId,
       typography: t,
-      headline: greeting.headline,
-      salutation,
-      body: greeting.body,
-      closing: greeting.closing,
-      sender,
-      metaText: `${dateLabel} · ${recipientLabel}`,
+      headline: headlineText,
+      salutation: salutationText,
+      body: bodyText,
+      closing: closingText,
+      sender: senderText,
+      metaText: footerText,
     });
+
+    const isSplitFooter = metrics.footerVariant === 'split';
+    const footerColWidth = isSplitFooter
+      ? Math.max(150, Math.round(metrics.contentWidth * 0.58))
+      : metrics.contentWidth;
+    const metaColWidth = isSplitFooter
+      ? Math.max(110, Math.round(metrics.contentWidth * 0.36))
+      : metrics.contentWidth;
+
+    const kickerResolved = resolveTextStyle({
+      elementKey: 'kicker',
+      rawText: kickerText,
+      layout: getElementLayout(layouts, 'kicker'),
+      defaultFontSize: 10.5,
+      defaultLineHeight: 1.35,
+      defaultLetterSpacing: 0.24,
+      defaultFontFamilyId: 'jakarta',
+      defaultFontWeight: 'bold',
+      defaultAlign: t.textAlign,
+      maxSlotWidth: metrics.contentWidth,
+      uppercase: true,
+    });
+
+    const headlineResolved = resolveTextStyle({
+      elementKey: 'headline',
+      rawText: headlineText,
+      layout: getElementLayout(layouts, 'headline'),
+      defaultFontSize: fitted.headlineSize,
+      defaultLineHeight: fitted.headlineLineHeight,
+      defaultLetterSpacing: fitted.letterSpacing,
+      defaultFontFamilyId: t.fontFamily,
+      defaultFontWeight: t.fontWeight,
+      defaultAlign: t.textAlign,
+      maxSlotWidth:
+        config.templateId === 'bauhaus'
+          ? 340
+          : config.templateId === 'colonnade'
+            ? 510
+            : metrics.contentWidth,
+    });
+
+    const recipientResolved = resolveTextStyle({
+      elementKey: 'recipient',
+      rawText: salutationText,
+      layout: getElementLayout(layouts, 'recipient'),
+      defaultFontSize: fitted.recipientSize,
+      defaultLineHeight: fitted.recipientLineHeight,
+      defaultLetterSpacing: Math.min(fitted.letterSpacing, 0.05),
+      defaultFontFamilyId: t.fontFamily,
+      defaultFontWeight: t.fontWeight === 'bold' ? 'medium' : 'regular',
+      defaultAlign: t.textAlign,
+      maxSlotWidth: metrics.contentWidth,
+    });
+
+    const bodyResolved = resolveTextStyle({
+      elementKey: 'body',
+      rawText: bodyText,
+      layout: getElementLayout(layouts, 'body'),
+      defaultFontSize: fitted.bodySize,
+      defaultLineHeight: t.lineHeight || fitted.bodyLineHeight,
+      defaultLetterSpacing: fitted.letterSpacing * 0.35,
+      defaultFontFamilyId: t.fontFamily,
+      defaultFontWeight: 'regular',
+      defaultAlign: t.textAlign,
+      maxSlotWidth: metrics.contentWidth,
+    });
+
+    const closingResolved = resolveTextStyle({
+      elementKey: 'closing',
+      rawText: closingText,
+      layout: getElementLayout(layouts, 'closing'),
+      defaultFontSize: fitted.closingSize,
+      defaultLineHeight: 1.35,
+      defaultLetterSpacing: 0,
+      defaultFontFamilyId: t.fontFamily,
+      defaultFontWeight: 'regular',
+      defaultAlign: isSplitFooter ? 'left' : t.textAlign,
+      maxSlotWidth: footerColWidth,
+    });
+
+    const senderResolved = resolveTextStyle({
+      elementKey: 'sender',
+      rawText: senderText,
+      layout: getElementLayout(layouts, 'sender'),
+      defaultFontSize: fitted.senderSize,
+      defaultLineHeight: fitted.senderLineHeight,
+      defaultLetterSpacing: 0,
+      defaultFontFamilyId: t.fontFamily,
+      defaultFontWeight: t.fontWeight === 'regular' ? 'medium' : t.fontWeight,
+      defaultAlign: isSplitFooter ? 'left' : t.textAlign,
+      maxSlotWidth: footerColWidth,
+    });
+
+    const footerResolved = resolveTextStyle({
+      elementKey: 'footer',
+      rawText: footerText,
+      layout: getElementLayout(layouts, 'footer'),
+      defaultFontSize: fitted.metaSize,
+      defaultLineHeight: fitted.metaLineHeight,
+      defaultLetterSpacing: 0.16,
+      defaultFontFamilyId: 'jakarta',
+      defaultFontWeight: 'medium',
+      defaultAlign: isSplitFooter ? 'right' : t.textAlign,
+      maxSlotWidth: metaColWidth,
+      uppercase: true,
+    });
+
+    const hasCustomFooterText =
+      layouts.footer?.textOverride !== null &&
+      layouts.footer?.textOverride !== undefined;
 
     const isBgLight = getLuminance(bg) > 0.55;
     const darkSurface = isBgLight ? primary : bg;
@@ -102,19 +221,6 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     const ruleOnDark = 'rgba(255,255,255,0.22)';
     const ruleOnLight = 'rgba(14,29,52,0.16)';
     const cardRule = isBgLight ? ruleOnLight : ruleOnDark;
-
-    const headlineCss: CSSProperties = {
-      margin: 0,
-      maxWidth: '100%',
-      fontFamily,
-      fontWeight,
-      fontSize: `${fitted.headlineSize}px`,
-      letterSpacing: `${fitted.letterSpacing}em`,
-      lineHeight: fitted.headlineLineHeight,
-      overflowWrap: 'break-word',
-      wordBreak: 'break-word',
-    };
-
     const gridGap = `${fitted.sectionGap}px`;
 
     // 1. Classic Broadsheet (Preserved Original)
@@ -144,19 +250,17 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+              <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
               <div style={{ width: '52px', height: '1px', backgroundColor: accent, flexShrink: 0 }} />
-              <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
-              <p style={{ margin: 0, fontFamily, fontSize: '20px', fontStyle: 'italic', lineHeight: 1.2, color: accent, fontVariantNumeric: 'tabular-nums' }}>
+              <FittedText as="h2" resolved={headlineResolved} color={primary} />
+              <p style={{ margin: 0, fontFamily: headlineResolved.fontFamily, fontSize: '20px', fontStyle: 'italic', lineHeight: 1.2, color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </p>
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor={primary}
@@ -166,14 +270,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="stacked"
-              closing={greeting.closing}
-              sender={sender}
-              dateLabel={dateLabel}
-              recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={footerResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor={secondary}
               senderColor={primary}
               metaColor={accent}
@@ -205,8 +305,8 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
                 {year}
               </span>
               <div style={{ paddingTop: '6px', textAlign: 'right', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <p style={{ ...KICKER_STYLE, color: accent }}>{seasonWord}</p>
-                <p style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, letterSpacing: '0.2em', color: secondary }}>
+                <p style={{ ...STATIC_KICKER_STYLE, color: accent }}>{seasonWord}</p>
+                <p style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', fontWeight: 500, letterSpacing: '0.2em', color: secondary }}>
                   {recipientLabel}
                 </p>
               </div>
@@ -215,15 +315,13 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
           </div>
 
           <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
-            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
-            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+            <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+            <FittedText as="h2" resolved={headlineResolved} color={primary} />
           </header>
 
           <CardMessageSection
-            salutation={salutation}
-            body={greeting.body}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            recipientResolved={recipientResolved}
+            bodyResolved={bodyResolved}
             align={t.textAlign}
             fitted={fitted}
             salutationColor={accent}
@@ -235,14 +333,12 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
           <CardSignatureFooter
             variant="split"
-            closing={greeting.closing}
-            sender={sender}
+            closingResolved={closingResolved}
+            senderResolved={senderResolved}
+            footerResolved={hasCustomFooterText ? footerResolved : { ...footerResolved, text: '' }}
             dateLabel={dateLabel}
             recipientLabel={recipientLabel}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
             align={t.textAlign}
-            fitted={fitted}
             closingColor={accent}
             senderColor={primary}
             metaColor={secondary}
@@ -281,21 +377,21 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
                 {year}
               </p>
               <div style={{ width: '36px', height: '1px', backgroundColor: accent }} />
-              <p style={{ ...KICKER_STYLE, fontSize: '10px', color: darkSurfaceInk }}>
+              <p style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', color: darkSurfaceInk }}>
                 {seasonWord}
               </p>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <p style={{ ...KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.2em', color: accent }}>
+              <p style={{ ...STATIC_KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.2em', color: accent }}>
                 Prepared For
               </p>
               <p style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '21px', fontWeight: 500, lineHeight: 1.25 }}>
                 {categoryLabel}
               </p>
               <div style={{ width: '100%', height: '1px', backgroundColor: 'rgba(255,255,255,0.22)', marginTop: '6px' }} />
-              <p style={{ ...KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.18em', opacity: 0.82 }}>
-                {seasonMonth} Edition
+              <p style={{ ...STATIC_KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.18em', opacity: 0.82 }}>
+                {hasCustomFooterText ? footerResolved.text : `${seasonMonth} Edition`}
               </p>
             </div>
           </aside>
@@ -314,15 +410,13 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '18px', borderBottom: `1px solid ${ruleOnLight}`, ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
-              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color={lightSheetInk} />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor={lightSheetInk}
@@ -331,12 +425,9 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="compact"
-              closing={greeting.closing}
-              sender={sender}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor={lightSheetMuted}
               senderColor={lightSheetInk}
               metaColor={accent}
@@ -375,9 +466,9 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               ...alignCss,
             }}
           >
-            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
-            <h2 style={{ ...headlineCss, color: darkSurfaceInk }}>{greeting.headline}</h2>
-            <p style={{ ...KICKER_STYLE, fontWeight: 500, opacity: 0.82, fontVariantNumeric: 'tabular-nums' }}>
+            <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+            <FittedText as="h2" resolved={headlineResolved} color={darkSurfaceInk} />
+            <p style={{ ...STATIC_KICKER_STYLE, fontWeight: 500, opacity: 0.82, fontVariantNumeric: 'tabular-nums' }}>
               {seasonWord} · {year}
             </p>
           </header>
@@ -395,19 +486,17 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '14px', borderBottom: `1px solid ${ruleOnLight}`, gap: '16px' }}>
-              <span style={{ ...KICKER_STYLE, fontSize: '10px', color: lightSheetMuted }}>
+              <span style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', color: lightSheetMuted }}>
                 Personal Correspondence
               </span>
-              <span style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: accent, fontVariantNumeric: 'tabular-nums' }}>
+              <span style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {dateLabel}
               </span>
             </div>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor={lightSheetInk}
@@ -417,13 +506,11 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="split"
-              closing={greeting.closing}
-              sender={sender}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={hasCustomFooterText ? footerResolved : { ...footerResolved, text: '' }}
               recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
               align={t.textAlign}
-              fitted={fitted}
               closingColor={lightSheetMuted}
               senderColor={lightSheetInk}
               metaColor={accent}
@@ -450,26 +537,22 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
-            <span style={{ ...KICKER_STYLE, fontSize: '10px', color: accent }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', color: accent }}>
               {seasonWord} Edition
             </span>
-            <span style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: secondary, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: secondary, fontVariantNumeric: 'tabular-nums' }}>
               No. {year}
             </span>
           </div>
 
           <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '20px', borderBottom: `1px solid ${cardRule}`, ...alignCss }}>
-            <p style={{ margin: 0, fontFamily, fontSize: '14px', fontStyle: 'italic', color: accent }}>
-              {greeting.kicker}
-            </p>
-            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+            <FittedText as="p" resolved={{ ...kickerResolved, fontSize: Math.max(13, kickerResolved.fontSize), letterSpacing: kickerResolved.letterSpacing * 0.4 }} color={accent} italic />
+            <FittedText as="h2" resolved={headlineResolved} color={primary} />
           </header>
 
           <CardMessageSection
-            salutation={salutation}
-            body={greeting.body}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            recipientResolved={recipientResolved}
+            bodyResolved={bodyResolved}
             align={t.textAlign}
             fitted={fitted}
             salutationColor={primary}
@@ -479,14 +562,12 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
           <CardSignatureFooter
             variant="split"
-            closing={greeting.closing}
-            sender={sender}
+            closingResolved={closingResolved}
+            senderResolved={senderResolved}
+            footerResolved={hasCustomFooterText ? footerResolved : { ...footerResolved, text: '' }}
             dateLabel={dateLabel}
             recipientLabel={recipientLabel}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
             align={t.textAlign}
-            fitted={fitted}
             closingColor={secondary}
             senderColor={primary}
             metaColor={accent}
@@ -522,10 +603,8 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               ...alignCss,
             }}
           >
-            <p style={{ ...KICKER_STYLE, color: accent }}>
-              {greeting.kicker} · {year}
-            </p>
-            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+            <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+            <FittedText as="h2" resolved={headlineResolved} color={primary} />
           </header>
 
           <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -533,10 +612,8 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
           </div>
 
           <CardMessageSection
-            salutation={salutation}
-            body={greeting.body}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            recipientResolved={recipientResolved}
+            bodyResolved={bodyResolved}
             align={t.textAlign}
             fitted={fitted}
             salutationColor={accent}
@@ -546,14 +623,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
           <CardSignatureFooter
             variant="stacked"
-            closing={greeting.closing}
-            sender={sender}
-            dateLabel={dateLabel}
-            recipientLabel={categoryLabel}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            closingResolved={closingResolved}
+            senderResolved={senderResolved}
+            footerResolved={footerResolved}
             align={t.textAlign}
-            fitted={fitted}
             closingColor={secondary}
             senderColor={primary}
             metaColor={accent}
@@ -592,26 +665,24 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             >
               <div
                 style={{
-                  ...KICKER_STYLE,
+                  ...STATIC_KICKER_STYLE,
                   padding: '10px 14px',
                   textAlign: 'center',
                   backgroundColor: accent,
                   color: getReadableText(accent),
                 }}
               >
-                {seasonWord} · {year}
+                {kickerText} · {year}
               </div>
 
               <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
-                <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+                <FittedText as="h2" resolved={headlineResolved} color={primary} />
                 <div style={{ width: '76px', height: '1px', backgroundColor: accent }} />
               </header>
 
               <CardMessageSection
-                salutation={salutation}
-                body={greeting.body}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                recipientResolved={recipientResolved}
+                bodyResolved={bodyResolved}
                 align={t.textAlign}
                 fitted={fitted}
                 salutationColor={accent}
@@ -621,14 +692,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
               <CardSignatureFooter
                 variant="stacked"
-                closing={greeting.closing}
-                sender={sender}
-                dateLabel={dateLabel}
-                recipientLabel={recipientLabel}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                closingResolved={closingResolved}
+                senderResolved={senderResolved}
+                footerResolved={footerResolved}
                 align={t.textAlign}
-                fitted={fitted}
                 closingColor={secondary}
                 senderColor={primary}
                 metaColor={accent}
@@ -671,25 +738,19 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
                 color: darkSurfaceInk,
               }}
             >
-              <span style={{ ...KICKER_STYLE, color: accent }}>{seasonWord}</span>
+              <span style={{ ...STATIC_KICKER_STYLE, color: accent }}>{seasonWord}</span>
               <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '52px', lineHeight: 1, color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </span>
             </div>
 
             <header style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: '10px', padding: '28px 32px', minWidth: 0, ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, fontSize: '10px', color: accent }}>{greeting.kicker}</p>
-              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color={lightSheetInk} />
             </header>
           </div>
 
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '196px minmax(0, 1fr)',
-              minHeight: 0,
-            }}
-          >
+          <div style={{ display: 'grid', gridTemplateColumns: '196px minmax(0, 1fr)', minHeight: 0 }}>
             <aside
               style={{
                 display: 'flex',
@@ -701,17 +762,21 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <p style={{ ...KICKER_STYLE, fontSize: '9.5px', color: accent }}>Category</p>
+                <p style={{ ...STATIC_KICKER_STYLE, fontSize: '9.5px', color: accent }}>Category</p>
                 <p style={{ margin: 0, fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: '15px', fontWeight: 600, color: lightSheetInk }}>
                   {categoryLabel}
                 </p>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div style={{ width: '32px', height: '3px', backgroundColor: accent }} />
-                <p style={{ ...KICKER_STYLE, fontSize: `${fitted.metaSize}px`, fontWeight: 500, letterSpacing: '0.16em', color: lightSheetMuted, fontVariantNumeric: 'tabular-nums' }}>
-                  {seasonMonth}
-                  <br />
-                  {year}
+                <p style={{ ...STATIC_KICKER_STYLE, fontSize: `${footerResolved.fontSize}px`, fontWeight: 500, letterSpacing: '0.16em', color: lightSheetMuted, fontVariantNumeric: 'tabular-nums' }}>
+                  {hasCustomFooterText ? footerResolved.text : (
+                    <>
+                      {seasonMonth}
+                      <br />
+                      {year}
+                    </>
+                  )}
                 </p>
               </div>
             </aside>
@@ -727,10 +792,8 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               }}
             >
               <CardMessageSection
-                salutation={salutation}
-                body={greeting.body}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                recipientResolved={recipientResolved}
+                bodyResolved={bodyResolved}
                 align={t.textAlign}
                 fitted={fitted}
                 salutationColor={lightSheetInk}
@@ -740,12 +803,9 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
               <CardSignatureFooter
                 variant="compact"
-                closing={greeting.closing}
-                sender={sender}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                closingResolved={closingResolved}
+                senderResolved={senderResolved}
                 align={t.textAlign}
-                fitted={fitted}
                 closingColor={lightSheetMuted}
                 senderColor={lightSheetInk}
                 metaColor={accent}
@@ -784,15 +844,13 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               }}
             >
               <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
-                <p style={{ ...KICKER_STYLE, color: accent }}>{seasonWord} · {year}</p>
-                <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+                <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+                <FittedText as="h2" resolved={headlineResolved} color={lightSheetInk} />
               </header>
 
               <CardMessageSection
-                salutation={salutation}
-                body={greeting.body}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                recipientResolved={recipientResolved}
+                bodyResolved={bodyResolved}
                 align={t.textAlign}
                 fitted={fitted}
                 salutationColor={lightSheetInk}
@@ -801,14 +859,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
               <CardSignatureFooter
                 variant="stacked"
-                closing={greeting.closing}
-                sender={sender}
-                dateLabel={dateLabel}
-                recipientLabel={recipientLabel}
-                fontFamily={fontFamily}
-                fontWeight={fontWeight}
+                closingResolved={closingResolved}
+                senderResolved={senderResolved}
+                footerResolved={footerResolved}
                 align={t.textAlign}
-                fitted={fitted}
                 closingColor={lightSheetMuted}
                 senderColor={lightSheetInk}
                 metaColor={accent}
@@ -824,10 +878,7 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     // 10. Winter Solstice — Full-Bleed Photographic Evergreen Layout
     if (config.templateId === 'solstice') {
       return (
-        <div
-          ref={ref}
-          style={{ ...ROOT_STYLE, backgroundColor: '#0A1514' }}
-        >
+        <div ref={ref} style={{ ...ROOT_STYLE, backgroundColor: '#0A1514' }}>
           <img
             src={TEMPLATE_PHOTOS.solstice}
             alt="Evergreen branch still life"
@@ -855,16 +906,14 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: '#E2C98E' }}>{greeting.kicker} · {year}</p>
-              <h2 style={{ ...headlineCss, color: '#FAF7F0' }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color="#E2C98E" uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color="#FAF7F0" />
               <div style={{ width: '52px', height: '1px', backgroundColor: '#E2C98E' }} />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor="#FAF7F0"
@@ -874,14 +923,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="stacked"
-              closing={greeting.closing}
-              sender={sender}
-              dateLabel={dateLabel}
-              recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={footerResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor="#E2C98E"
               senderColor="#FFFFFF"
               metaColor="#E4DFD5"
@@ -895,10 +940,7 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     // 11. Hearth & Taper — Full-Bleed Photographic Beeswax Candles
     if (config.templateId === 'candlelight') {
       return (
-        <div
-          ref={ref}
-          style={{ ...ROOT_STYLE, backgroundColor: '#0A121A' }}
-        >
+        <div ref={ref} style={{ ...ROOT_STYLE, backgroundColor: '#0A121A' }}>
           <img
             src={TEMPLATE_PHOTOS.candlelight}
             alt="Minimal ivory beeswax taper candles"
@@ -926,15 +968,13 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: '#DEC38C' }}>{seasonWord} · {year}</p>
-              <h2 style={{ ...headlineCss, color: '#FFFFFF' }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color="#DEC38C" uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color="#FFFFFF" />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor="#DEC38C"
@@ -944,14 +984,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="stacked"
-              closing={greeting.closing}
-              sender={sender}
-              dateLabel={dateLabel}
-              recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={footerResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor="#EFECE3"
               senderColor="#FFFFFF"
               metaColor="#DEC38C"
@@ -966,10 +1002,7 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     // 12. Starlit Pine — Full-Bleed Photographic Winter Dusk
     if (config.templateId === 'nocturne') {
       return (
-        <div
-          ref={ref}
-          style={{ ...ROOT_STYLE, backgroundColor: '#08111F' }}
-        >
+        <div ref={ref} style={{ ...ROOT_STYLE, backgroundColor: '#08111F' }}>
           <img
             src={TEMPLATE_PHOTOS.nocturne}
             alt="Snow-dusted pine needles against twilight blue sky"
@@ -997,15 +1030,13 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: '#DAC294' }}>{greeting.kicker}</p>
-              <h2 style={{ ...headlineCss, color: '#FFFFFF' }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color="#DAC294" uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color="#FFFFFF" />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor="#DAC294"
@@ -1015,14 +1046,12 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="split"
-              closing={greeting.closing}
-              sender={sender}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={hasCustomFooterText ? footerResolved : { ...footerResolved, text: '' }}
               dateLabel={dateLabel}
               recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
               align={t.textAlign}
-              fitted={fitted}
               closingColor="#DAC294"
               senderColor="#FFFFFF"
               metaColor="#E2DDD1"
@@ -1036,10 +1065,7 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     // 13. Gilded Linen — Full-Bleed Cotton Paper & Evergreen Shadow
     if (config.templateId === 'goldfoil') {
       return (
-        <div
-          ref={ref}
-          style={{ ...ROOT_STYLE, backgroundColor: '#FAF6EE' }}
-        >
+        <div ref={ref} style={{ ...ROOT_STYLE, backgroundColor: '#FAF6EE' }}>
           <img
             src={TEMPLATE_PHOTOS.goldfoil}
             alt="Archival cotton paper with evergreen shadow"
@@ -1060,16 +1086,14 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
-              <p style={{ ...KICKER_STYLE, color: '#8A6B32' }}>{greeting.kicker}</p>
-              <h2 style={{ ...headlineCss, color: '#142236' }}>{greeting.headline}</h2>
+              <FittedText as="p" resolved={kickerResolved} color="#8A6B32" uppercase weightOverride={600} />
+              <FittedText as="h2" resolved={headlineResolved} color="#142236" />
               <div style={{ width: '52px', height: '1px', backgroundColor: '#9C7835' }} />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor="#142236"
@@ -1079,14 +1103,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="stacked"
-              closing={greeting.closing}
-              sender={sender}
-              dateLabel={dateLabel}
-              recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={footerResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor="#475261"
               senderColor="#142236"
               metaColor="#8A6B32"
@@ -1097,7 +1117,7 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       );
     }
 
-    // 14. Cantilever — Modern Asymmetrical Overlapping Panel (Pure CSS Grid, ZERO absolute text)
+    // 14. Cantilever — Modern Asymmetrical Overlapping Panel (Pure CSS Grid)
     if (config.templateId === 'cantilever') {
       return (
         <div
@@ -1110,7 +1130,6 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             backgroundColor: darkSurface,
           }}
         >
-          {/* Top Kicker & Year Row on Dark Structural Field */}
           <div
             style={{
               gridColumn: '1 / 3',
@@ -1120,15 +1139,15 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               justifyContent: 'space-between',
               padding: '0 46px',
               boxSizing: 'border-box',
+              gap: '16px',
             }}
           >
-            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
-            <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '46px', lineHeight: 1, color: accent, fontVariantNumeric: 'tabular-nums' }}>
+            <FittedText as="p" resolved={{ ...kickerResolved, textAlign: 'left' }} color={accent} uppercase weightOverride={600} />
+            <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '46px', lineHeight: 1, color: accent, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
               {year}
             </span>
           </div>
 
-          {/* Asymmetrical White Sheet occupying Grid Row 2, Column 2 */}
           <div
             style={{
               gridColumn: '2 / 3',
@@ -1145,14 +1164,12 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '18px', borderBottom: `1px solid ${ruleOnLight}`, ...alignCss }}>
-              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+              <FittedText as="h2" resolved={headlineResolved} color={lightSheetInk} />
             </header>
 
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor={accent}
@@ -1162,14 +1179,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="stacked"
-              closing={greeting.closing}
-              sender={sender}
-              dateLabel={seasonWord}
-              recipientLabel={recipientLabel}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
+              footerResolved={footerResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor={lightSheetMuted}
               senderColor={lightSheetInk}
               metaColor={accent}
@@ -1199,22 +1212,20 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
         >
           <div style={{ display: 'flex', width: '100%', alignItems: 'center', gap: '18px' }}>
             <div style={{ height: '1px', flex: 1, backgroundColor: accent }} />
-            <span style={{ ...KICKER_STYLE, fontSize: '11px', letterSpacing: '0.26em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '11px', letterSpacing: '0.26em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
               {year}
             </span>
             <div style={{ height: '1px', flex: 1, backgroundColor: accent }} />
           </div>
 
           <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
-            <p style={{ ...KICKER_STYLE, color: secondary }}>{greeting.kicker}</p>
-            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+            <FittedText as="p" resolved={kickerResolved} color={secondary} uppercase weightOverride={600} />
+            <FittedText as="h2" resolved={headlineResolved} color={primary} />
           </header>
 
           <CardMessageSection
-            salutation={salutation}
-            body={greeting.body}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            recipientResolved={recipientResolved}
+            bodyResolved={bodyResolved}
             align={t.textAlign}
             fitted={fitted}
             salutationColor={accent}
@@ -1224,14 +1235,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
           <CardSignatureFooter
             variant="stacked"
-            closing={greeting.closing}
-            sender={sender}
-            dateLabel={dateLabel}
-            recipientLabel={recipientLabel}
-            fontFamily={fontFamily}
-            fontWeight={fontWeight}
+            closingResolved={closingResolved}
+            senderResolved={senderResolved}
+            footerResolved={footerResolved}
             align={t.textAlign}
-            fitted={fitted}
             closingColor={secondary}
             senderColor={primary}
             metaColor={accent}
@@ -1264,17 +1271,11 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             ...alignCss,
           }}
         >
-          <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
-          <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+          <FittedText as="p" resolved={kickerResolved} color={accent} uppercase weightOverride={600} />
+          <FittedText as="h2" resolved={headlineResolved} color={primary} />
         </header>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '74px minmax(0, 1fr) 74px',
-            minHeight: 0,
-          }}
-        >
+        <div style={{ display: 'grid', gridTemplateColumns: '74px minmax(0, 1fr) 74px', minHeight: 0 }}>
           <aside
             style={{
               display: 'flex',
@@ -1284,10 +1285,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               borderRight: `1px solid ${cardRule}`,
             }}
           >
-            <span style={{ ...KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
               {year}
             </span>
-            <span style={{ ...KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.14em', color: secondary }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.14em', color: secondary }}>
               {seasonWord}
             </span>
           </aside>
@@ -1303,10 +1304,8 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
             }}
           >
             <CardMessageSection
-              salutation={salutation}
-              body={greeting.body}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              recipientResolved={recipientResolved}
+              bodyResolved={bodyResolved}
               align={t.textAlign}
               fitted={fitted}
               salutationColor={accent}
@@ -1315,12 +1314,9 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
 
             <CardSignatureFooter
               variant="compact"
-              closing={greeting.closing}
-              sender={sender}
-              fontFamily={fontFamily}
-              fontWeight={fontWeight}
+              closingResolved={closingResolved}
+              senderResolved={senderResolved}
               align={t.textAlign}
-              fitted={fitted}
               closingColor={secondary}
               senderColor={primary}
               metaColor={accent}
@@ -1338,10 +1334,10 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
               textAlign: 'right',
             }}
           >
-            <span style={{ ...KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent }}>
               {seasonMonth.slice(0, 3)}
             </span>
-            <span style={{ ...KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.12em', color: secondary }}>
+            <span style={{ ...STATIC_KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.12em', color: secondary }}>
               {categoryLabel}
             </span>
           </aside>
@@ -1351,23 +1347,24 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: t.textAlign === 'left' ? 'flex-start' : t.textAlign === 'right' ? 'flex-end' : 'center',
+            justifyContent:
+              footerResolved.textAlign === 'left'
+                ? 'flex-start'
+                : footerResolved.textAlign === 'right'
+                  ? 'flex-end'
+                  : 'center',
             paddingTop: '14px',
             borderTop: `1px solid ${accent}`,
           }}
         >
-          <span
-            style={{
-              ...KICKER_STYLE,
-              fontSize: `${fitted.metaSize}px`,
-              fontWeight: 500,
-              letterSpacing: '0.18em',
-              color: accent,
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {seasonWord} Edition · {year}
-          </span>
+          <FittedText
+            as="span"
+            resolved={hasCustomFooterText ? footerResolved : { ...footerResolved, text: `${seasonWord} Edition · ${year}` }}
+            color={accent}
+            uppercase
+            tabularNums
+            weightOverride={500}
+          />
         </div>
       </div>
     );

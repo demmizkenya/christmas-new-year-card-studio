@@ -79,6 +79,7 @@ export interface TypographySettings {
   fontFamily: FontFamilyId;
   fontWeight: FontWeightOption;
   letterSpacing: number; // in em, e.g. -0.02 to 0.14
+  lineHeight: number; // body line-height ratio (1.15 - 2.2)
   textAlign: TextAlignment;
   recipientSize: number; // px (18 - 40)
   headlineSize: number; // px (34 - 72)

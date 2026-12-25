@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { TextAlignment } from '../data/design';
 import { FittedTypography } from '../lib/cardLayout';
+import { ResolvedTextStyle } from '../lib/textLayoutEngine';
+import { FittedText } from './FittedText';
 
 export function alignToItems(align: TextAlignment): CSSProperties {
   if (align === 'left') return { alignItems: 'flex-start', textAlign: 'left' };
@@ -9,31 +11,24 @@ export function alignToItems(align: TextAlignment): CSSProperties {
 }
 
 export interface CardMessageSectionProps {
-  salutation: string;
-  body: string;
-  fontFamily: string;
-  fontWeight: number;
+  recipientResolved: ResolvedTextStyle;
+  bodyResolved: ResolvedTextStyle;
   align: TextAlignment;
   fitted: FittedTypography;
   salutationColor: string;
   bodyColor: string;
   italicSalutation?: boolean;
   maxBodyWidth?: number;
-  /** Optional accent divider rendered cleanly above salutation */
   showTopRule?: boolean;
   ruleColor?: string;
 }
 
 /**
- * Guaranteed non-overlapping message zone:
- * Preserves explicit newlines (white-space: pre-line), wraps safely, and isolates
- * salutation and body in independent flex rows with explicit gap.
+ * Guaranteed non-overlapping message zone wired to per-element text layout controls.
  */
 export function CardMessageSection({
-  salutation,
-  body,
-  fontFamily,
-  fontWeight,
+  recipientResolved,
+  bodyResolved,
   align,
   fitted,
   salutationColor,
@@ -67,56 +62,45 @@ export function CardMessageSection({
         />
       )}
 
-      <p
-        style={{
-          margin: 0,
-          maxWidth: '100%',
-          fontFamily,
-          fontWeight: Math.max(400, fontWeight - 100),
-          fontSize: `${fitted.recipientSize}px`,
-          lineHeight: fitted.recipientLineHeight,
-          letterSpacing: `${Math.min(fitted.letterSpacing, 0.05)}em`,
-          fontStyle: italicSalutation ? 'italic' : 'normal',
-          color: salutationColor,
-          overflowWrap: 'break-word',
-          wordBreak: 'break-word',
-        }}
-      >
-        {salutation}
-      </p>
+      <FittedText
+        as="p"
+        resolved={recipientResolved}
+        color={salutationColor}
+        italic={italicSalutation}
+      />
 
-      <p
+      <div
         style={{
-          margin: 0,
+          display: 'flex',
+          flexDirection: 'column',
           width: '100%',
-          maxWidth: maxBodyWidth ? `${maxBodyWidth}px` : '100%',
-          fontFamily,
-          fontWeight: 400,
-          fontSize: `${fitted.bodySize}px`,
-          lineHeight: fitted.bodyLineHeight,
-          letterSpacing: `${fitted.letterSpacing * 0.35}em`,
-          color: bodyColor,
-          whiteSpace: 'pre-line',
-          overflowWrap: 'break-word',
-          wordBreak: 'break-word',
+          maxWidth:
+            bodyResolved.isSingleLine || !maxBodyWidth
+              ? '100%'
+              : `${maxBodyWidth}px`,
+          minWidth: 0,
+          ...alignToItems(bodyResolved.textAlign),
         }}
       >
-        {body}
-      </p>
+        <FittedText
+          as="p"
+          resolved={bodyResolved}
+          color={bodyColor}
+          weightOverride={400}
+        />
+      </div>
     </div>
   );
 }
 
 export interface CardSignatureFooterProps {
   variant: 'stacked' | 'split' | 'compact';
-  closing: string;
-  sender: string;
+  closingResolved: ResolvedTextStyle;
+  senderResolved: ResolvedTextStyle;
+  footerResolved?: ResolvedTextStyle;
   dateLabel?: string;
   recipientLabel?: string;
-  fontFamily: string;
-  fontWeight: number;
   align: TextAlignment;
-  fitted: FittedTypography;
   closingColor: string;
   senderColor: string;
   metaColor: string;
@@ -124,26 +108,20 @@ export interface CardSignatureFooterProps {
   accentBarColor?: string;
   italicClosing?: boolean;
   boxedBorderColor?: string;
-  /** Render explicit inline border top separator */
   topBorder?: boolean;
 }
 
 /**
- * Reusable, zero-collision signature & footer architecture.
- * Uses CSS Grid and explicit row/column gaps so closing greeting, sender name,
- * date, and recipient designation can never overlap regardless of text length
- * or font size.
+ * Reusable zero-collision signature & footer wired to per-element text layout controls.
  */
 export function CardSignatureFooter({
   variant,
-  closing,
-  sender,
+  closingResolved,
+  senderResolved,
+  footerResolved,
   dateLabel,
   recipientLabel,
-  fontFamily,
-  fontWeight,
   align,
-  fitted,
   closingColor,
   senderColor,
   metaColor,
@@ -153,44 +131,7 @@ export function CardSignatureFooter({
   boxedBorderColor,
   topBorder = true,
 }: CardSignatureFooterProps) {
-  const metaCombined = [dateLabel, recipientLabel].filter(Boolean).join(' · ');
-
-  const closingStyle: CSSProperties = {
-    margin: 0,
-    fontFamily,
-    fontWeight: 400,
-    fontStyle: italicClosing ? 'italic' : 'normal',
-    fontSize: `${fitted.closingSize}px`,
-    lineHeight: 1.35,
-    color: closingColor,
-    overflowWrap: 'break-word',
-    wordBreak: 'break-word',
-  };
-
-  const senderStyle: CSSProperties = {
-    margin: 0,
-    fontFamily,
-    fontWeight: Math.min(700, Math.max(500, fontWeight)),
-    fontSize: `${fitted.senderSize}px`,
-    lineHeight: fitted.senderLineHeight,
-    color: senderColor,
-    overflowWrap: 'break-word',
-    wordBreak: 'break-word',
-  };
-
-  const metaStyle: CSSProperties = {
-    margin: 0,
-    fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-    fontWeight: 500,
-    fontSize: `${fitted.metaSize}px`,
-    lineHeight: fitted.metaLineHeight,
-    letterSpacing: '0.16em',
-    textTransform: 'uppercase',
-    fontVariantNumeric: 'tabular-nums',
-    color: metaColor,
-    overflowWrap: 'break-word',
-    wordBreak: 'break-word',
-  };
+  const hasSender = senderResolved.text.trim().length > 0;
 
   const wrapperBase: CSSProperties = {
     width: '100%',
@@ -200,24 +141,42 @@ export function CardSignatureFooter({
     paddingBottom: boxedBorderColor ? '16px' : 0,
     paddingLeft: boxedBorderColor ? '20px' : 0,
     paddingRight: boxedBorderColor ? '20px' : 0,
-    borderTop:
-      boxedBorderColor
-        ? `1px solid ${boxedBorderColor}`
-        : topBorder && ruleColor
-          ? `1px solid ${ruleColor}`
-          : undefined,
+    borderTop: boxedBorderColor
+      ? `1px solid ${boxedBorderColor}`
+      : topBorder && ruleColor
+        ? `1px solid ${ruleColor}`
+        : undefined,
     borderRight: boxedBorderColor ? `1px solid ${boxedBorderColor}` : undefined,
     borderBottom: boxedBorderColor ? `1px solid ${boxedBorderColor}` : undefined,
     borderLeft: boxedBorderColor ? `1px solid ${boxedBorderColor}` : undefined,
   };
 
   if (variant === 'split') {
+    const splitMetaStyle: CSSProperties = {
+      margin: 0,
+      fontFamily: footerResolved?.fontFamily ?? '"Plus Jakarta Sans", system-ui, sans-serif',
+      fontWeight: 500,
+      fontSize: `${footerResolved?.fontSize ?? 11}px`,
+      lineHeight: footerResolved?.lineHeight ?? 1.42,
+      letterSpacing: `${footerResolved?.letterSpacing ?? 0.16}em`,
+      textTransform: 'uppercase',
+      fontVariantNumeric: 'tabular-nums',
+      color: metaColor,
+      overflowWrap: 'break-word',
+      wordBreak: 'break-word',
+    };
+
+    const customFooterText =
+      footerResolved && footerResolved.text.trim().length > 0
+        ? footerResolved.text
+        : null;
+
     return (
       <footer style={wrapperBase}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1.55fr) minmax(0, 1fr)',
+            gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)',
             columnGap: '20px',
             rowGap: '8px',
             alignItems: 'end',
@@ -229,11 +188,23 @@ export function CardSignatureFooter({
               flexDirection: 'column',
               gap: '6px',
               minWidth: 0,
-              textAlign: 'left',
+              ...alignToItems(closingResolved.textAlign),
             }}
           >
-            <p style={closingStyle}>{closing}</p>
-            {sender && <p style={senderStyle}>{sender}</p>}
+            <FittedText
+              as="p"
+              resolved={closingResolved}
+              color={closingColor}
+              italic={italicClosing}
+              weightOverride={400}
+            />
+            {hasSender && (
+              <FittedText
+                as="p"
+                resolved={senderResolved}
+                color={senderColor}
+              />
+            )}
           </div>
 
           <div
@@ -245,9 +216,24 @@ export function CardSignatureFooter({
               textAlign: 'right',
             }}
           >
-            {dateLabel && <p style={metaStyle}>{dateLabel}</p>}
-            {recipientLabel && (
-              <p style={{ ...metaStyle, opacity: 0.9 }}>{recipientLabel}</p>
+            {customFooterText && footerResolved ? (
+              <FittedText
+                as="p"
+                resolved={footerResolved}
+                color={metaColor}
+                uppercase
+                tabularNums
+                weightOverride={500}
+              />
+            ) : (
+              <>
+                {dateLabel && <p style={splitMetaStyle}>{dateLabel}</p>}
+                {recipientLabel && (
+                  <p style={{ ...splitMetaStyle, opacity: 0.9 }}>
+                    {recipientLabel}
+                  </p>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -255,7 +241,6 @@ export function CardSignatureFooter({
     );
   }
 
-  // Stacked & Compact variants
   return (
     <footer
       style={{
@@ -288,12 +273,38 @@ export function CardSignatureFooter({
           ...alignToItems(align),
         }}
       >
-        <p style={closingStyle}>{closing}</p>
-        {sender && <p style={senderStyle}>{sender}</p>}
+        <FittedText
+          as="p"
+          resolved={closingResolved}
+          color={closingColor}
+          italic={italicClosing}
+          weightOverride={400}
+        />
+        {hasSender && (
+          <FittedText as="p" resolved={senderResolved} color={senderColor} />
+        )}
       </div>
 
-      {variant === 'stacked' && metaCombined && (
-        <p style={{ ...metaStyle, marginTop: '4px' }}>{metaCombined}</p>
+      {variant === 'stacked' && footerResolved && footerResolved.text.trim().length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            width: '100%',
+            minWidth: 0,
+            marginTop: '4px',
+            ...alignToItems(footerResolved.textAlign),
+          }}
+        >
+          <FittedText
+            as="p"
+            resolved={footerResolved}
+            color={metaColor}
+            uppercase
+            tabularNums
+            weightOverride={500}
+          />
+        </div>
       )}
     </footer>
   );

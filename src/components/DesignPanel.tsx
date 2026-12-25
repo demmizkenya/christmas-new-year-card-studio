@@ -9,8 +9,20 @@ import {
   TextAlignment,
   TypographySettings,
 } from '../data/design';
+import { CardConfig } from '../data/greetings';
+import { ElementTextLayout, TextElementKey } from '../data/textLayout';
+import { TextLayoutEditor } from './TextLayoutEditor';
 
 interface DesignPanelProps {
+  config: CardConfig;
+  selectedElement: TextElementKey;
+  onSelectElement: (key: TextElementKey) => void;
+  onUpdateElementLayout: (
+    key: TextElementKey,
+    patch: Partial<ElementTextLayout>,
+  ) => void;
+  onUpdateElementText: (key: TextElementKey, value: string) => void;
+  onResetElementLayout: (key: TextElementKey) => void;
   typography: TypographySettings;
   colors: ColorSettings;
   paletteId: string;
@@ -74,6 +86,12 @@ const COLOR_FIELDS: { key: keyof ColorSettings; label: string }[] = [
 ];
 
 export function DesignPanel({
+  config,
+  selectedElement,
+  onSelectElement,
+  onUpdateElementLayout,
+  onUpdateElementText,
+  onResetElementLayout,
   typography,
   colors,
   paletteId,
@@ -85,11 +103,21 @@ export function DesignPanel({
 }: DesignPanelProps) {
   return (
     <div className="flex flex-col divide-y divide-cream-200">
-      {/* Typography Controls */}
-      <div className="pb-7 space-y-5">
+      {/* Element Text Layout & Line Breaks */}
+      <TextLayoutEditor
+        config={config}
+        selectedElement={selectedElement}
+        onSelectElement={onSelectElement}
+        onUpdateElementLayout={onUpdateElementLayout}
+        onUpdateElementText={onUpdateElementText}
+        onResetElementLayout={onResetElementLayout}
+      />
+
+      {/* Global Typography Controls */}
+      <div className="py-7 space-y-5">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-semibold text-navy-900">
-            Typography
+            Global Typography
           </span>
           <button
             type="button"
@@ -242,6 +270,16 @@ export function DesignPanel({
             step={0.005}
             displayValue={`${typography.letterSpacing >= 0 ? '+' : ''}${typography.letterSpacing.toFixed(3)} em`}
             onChange={(letterSpacing) => onChangeTypography({ letterSpacing })}
+          />
+          <SliderRow
+            id="line-height"
+            label="Line Spacing"
+            value={typography.lineHeight}
+            min={1.15}
+            max={2.2}
+            step={0.05}
+            displayValue={typography.lineHeight.toFixed(2)}
+            onChange={(lineHeight) => onChangeTypography({ lineHeight })}
           />
         </div>
       </div>

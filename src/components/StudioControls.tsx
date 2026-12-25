@@ -9,6 +9,7 @@ import {
   TemplateId,
   getActiveGreeting,
 } from '../data/greetings';
+import { ElementTextLayout, TextElementKey } from '../data/textLayout';
 import { DesignPanel } from './DesignPanel';
 import { TemplateSelector } from './TemplateSelector';
 
@@ -17,6 +18,14 @@ export type StudioTab = 'content' | 'templates' | 'design';
 interface StudioControlsProps {
   config: CardConfig;
   activeTab: StudioTab;
+  selectedElement: TextElementKey;
+  onSelectElement: (key: TextElementKey) => void;
+  onUpdateElementLayout: (
+    key: TextElementKey,
+    patch: Partial<ElementTextLayout>,
+  ) => void;
+  onUpdateElementText: (key: TextElementKey, value: string) => void;
+  onResetElementLayout: (key: TextElementKey) => void;
   onChangeTab: (tab: StudioTab) => void;
   onChangeOccasion: (occasion: Occasion) => void;
   onChangeCategory: (category: RecipientCategory) => void;
@@ -42,6 +51,11 @@ const STUDIO_TABS: { id: StudioTab; label: string }[] = [
 export function StudioControls({
   config,
   activeTab,
+  selectedElement,
+  onSelectElement,
+  onUpdateElementLayout,
+  onUpdateElementText,
+  onResetElementLayout,
   onChangeTab,
   onChangeOccasion,
   onChangeCategory,
@@ -177,9 +191,16 @@ export function StudioControls({
               <span className="text-sm font-semibold text-navy-900">
                 03. Message Details
               </span>
-              <span className="text-xs text-navy-800/60">
-                Live preview enabled
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectElement('recipient');
+                  onChangeTab('design');
+                }}
+                className="text-xs font-medium text-gold-600 underline underline-offset-4 transition-colors hover:text-navy-900 whitespace-nowrap shrink-0"
+              >
+                Adjust line breaks
+              </button>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -274,6 +295,12 @@ export function StudioControls({
       {/* Tab 3: Typography & Colour */}
       {activeTab === 'design' && (
         <DesignPanel
+          config={config}
+          selectedElement={selectedElement}
+          onSelectElement={onSelectElement}
+          onUpdateElementLayout={onUpdateElementLayout}
+          onUpdateElementText={onUpdateElementText}
+          onResetElementLayout={onResetElementLayout}
           typography={config.typography}
           colors={config.colors}
           paletteId={config.paletteId}

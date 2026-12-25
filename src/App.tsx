@@ -14,6 +14,12 @@ import {
   getTemplateDefaultDesign,
 } from './data/greetings';
 import {
+  ElementTextLayout,
+  TextElementKey,
+  TextLayoutMap,
+  createDefaultElementLayout,
+} from './data/textLayout';
+import {
   exportCardNodeToPng,
   openWhatsAppShare,
   waitForCardFonts,
@@ -22,9 +28,30 @@ import { GreetingCard } from './components/GreetingCard';
 import { StudioControls, StudioTab } from './components/StudioControls';
 import { CardPreview, FeedbackState } from './components/CardPreview';
 
+const TEXT_OVERRIDE_RESET_KEYS: TextElementKey[] = [
+  'kicker',
+  'headline',
+  'recipient',
+  'closing',
+  'footer',
+];
+
+function clearTextOverrides(map: TextLayoutMap): TextLayoutMap {
+  const next: TextLayoutMap = { ...map };
+  for (const key of TEXT_OVERRIDE_RESET_KEYS) {
+    const existing = next[key];
+    if (existing && existing.textOverride !== null) {
+      next[key] = { ...existing, textOverride: null };
+    }
+  }
+  return next;
+}
+
 export default function App() {
   const [config, setConfig] = useState<CardConfig>(DEFAULT_CONFIG);
   const [activeTab, setActiveTab] = useState<StudioTab>('content');
+  const [selectedElement, setSelectedElement] =
+    useState<TextElementKey>('recipient');
   const [generationTick, setGenerationTick] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>(null);
@@ -49,6 +76,7 @@ export default function App() {
       occasion,
       messageIndex: 0,
       customMessage: null,
+      textLayouts: clearTextOverrides(prev.textLayouts),
     }));
     setFeedback(null);
   }, []);
@@ -59,12 +87,23 @@ export default function App() {
       category,
       messageIndex: 0,
       customMessage: null,
+      textLayouts: clearTextOverrides(prev.textLayouts),
     }));
     setFeedback(null);
   }, []);
 
   const handleChangeRecipientName = useCallback((recipientName: string) => {
-    setConfig((prev) => ({ ...prev, recipientName }));
+    setConfig((prev) => {
+      const existing = prev.textLayouts.recipient;
+      const nextLayouts =
+        existing && existing.textOverride !== null
+          ? {
+              ...prev.textLayouts,
+              recipient: { ...existing, textOverride: null },
+            }
+          : prev.textLayouts;
+      return { ...prev, recipientName, textLayouts: nextLayouts };
+    });
     setFeedback(null);
   }, []);
 
@@ -143,6 +182,57 @@ export default function App() {
     [],
   );
 
+  const handleUpdateElementLayout = useCallback(
+    (key: TextElementKey, patch: Partial<ElementTextLayout>) => {
+      setConfig((prev) => {
+        const current =
+          prev.textLayouts[key] ?? createDefaultElementLayout(key);
+        return {
+          ...prev,
+          textLayouts: {
+            ...prev.textLayouts,
+            [key]: { ...current, ...patch },
+          },
+        };
+      });
+      setFeedback(null);
+    },
+    [],
+  );
+
+  const handleUpdateElementText = useCallback(
+    (key: TextElementKey, value: string) => {
+      setConfig((prev) => {
+        if (key === 'body') {
+          return { ...prev, customMessage: value };
+        }
+        if (key === 'sender') {
+          return { ...prev, senderName: value };
+        }
+        const current =
+          prev.textLayouts[key] ?? createDefaultElementLayout(key);
+        return {
+          ...prev,
+          textLayouts: {
+            ...prev.textLayouts,
+            [key]: { ...current, textOverride: value },
+          },
+        };
+      });
+      setFeedback(null);
+    },
+    [],
+  );
+
+  const handleResetElementLayout = useCallback((key: TextElementKey) => {
+    setConfig((prev) => {
+      const next = { ...prev.textLayouts };
+      delete next[key];
+      return { ...prev, textLayouts: next };
+    });
+    setFeedback(null);
+  }, []);
+
   const handleRestoreDefaultDesign = useCallback(() => {
     setConfig((prev) => {
       const defaults = getTemplateDefaultDesign(prev.templateId);
@@ -153,11 +243,12 @@ export default function App() {
         colorsCustomized: false,
         typography: defaults.typography,
         typographyCustomized: false,
+        textLayouts: {},
       };
     });
     setFeedback({
       type: 'generate',
-      text: 'Restored default typography and colours for this template.',
+      text: 'Restored default typography, layout, and colours for this template.',
     });
   }, []);
 
@@ -177,6 +268,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     setConfig(DEFAULT_CONFIG);
+    setSelectedElement('recipient');
     setActiveTab('content');
     setGenerationTick((prev) => prev + 1);
     setFeedback({
@@ -299,6 +391,11 @@ export default function App() {
               <StudioControls
                 config={config}
                 activeTab={activeTab}
+                selectedElement={selectedElement}
+                onSelectElement={setSelectedElement}
+                onUpdateElementLayout={handleUpdateElementLayout}
+                onUpdateElementText={handleUpdateElementText}
+                onResetElementLayout={handleResetElementLayout}
                 onChangeTab={setActiveTab}
                 onChangeOccasion={handleChangeOccasion}
                 onChangeCategory={handleChangeCategory}

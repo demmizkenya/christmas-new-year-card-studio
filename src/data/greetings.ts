@@ -5,6 +5,7 @@ import {
   TypographySettings,
   getPaletteById,
 } from './design';
+import { TextLayoutMap } from './textLayout';
 
 export type Occasion = 'christmas' | 'new-year';
 
@@ -74,6 +75,7 @@ export interface CardConfig {
   colorsCustomized: boolean;
   typography: TypographySettings;
   typographyCustomized: boolean;
+  textLayouts: TextLayoutMap;
 }
 
 export function getSeasonYears(): { christmasYear: number; newYear: number } {
@@ -326,6 +328,7 @@ export function getTemplateDefaultDesign(id: TemplateId): {
       fontFamily: tpl.defaultFont,
       fontWeight: tpl.defaultWeight,
       letterSpacing: tpl.defaultLetterSpacing,
+      lineHeight: 1.58,
       textAlign: tpl.defaultAlign,
       recipientSize: tpl.defaultSizes.recipientSize,
       headlineSize: tpl.defaultSizes.headlineSize,
@@ -517,6 +520,7 @@ export const DEFAULT_CONFIG: CardConfig = {
   colorsCustomized: false,
   typography: initialDesign.typography,
   typographyCustomized: false,
+  textLayouts: {},
 };
 
 export function getActiveGreeting(config: CardConfig): GreetingOption {

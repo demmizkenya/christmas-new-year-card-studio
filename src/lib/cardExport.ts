@@ -161,14 +161,24 @@ export async function exportCardNodeToPng(
 
 export function buildWhatsAppUrl(config: CardConfig): string {
   const greeting = getActiveGreeting(config);
-  const salutation = getRecipientSalutation(config.recipientName, config.category);
+  const layouts = config.textLayouts ?? {};
+  const headline = (layouts.headline?.textOverride ?? greeting.headline)
+    .replace(/\r?\n/g, ' ')
+    .trim();
+  const salutation = (
+    layouts.recipient?.textOverride ??
+    getRecipientSalutation(config.recipientName, config.category)
+  )
+    .replace(/\r?\n/g, ' ')
+    .trim();
+  const closing = (layouts.closing?.textOverride ?? greeting.closing).trim();
   const lines = [
-    greeting.headline,
+    headline,
     '',
     salutation,
     greeting.body,
     '',
-    greeting.closing,
+    closing,
     ...(config.senderName.trim() ? [config.senderName.trim()] : []),
   ];
   return `https://wa.me/?text=${encodeURIComponent(lines.join('\n'))}`;
