@@ -1,13 +1,57 @@
+import {
+  ColorSettings,
+  FontFamilyId,
+  TextAlignment,
+  TypographySettings,
+  getPaletteById,
+} from './design';
+
 export type Occasion = 'christmas' | 'new-year';
 
 export type RecipientCategory = 'learner' | 'tutor' | 'friend' | 'family';
 
-export type TemplateId = 'broadsheet' | 'midnight' | 'split' | 'diplomatic';
+export type TemplateCategory =
+  | 'all'
+  | 'editorial'
+  | 'classic'
+  | 'photographic'
+  | 'modern';
+
+export type TemplateId =
+  | 'broadsheet'
+  | 'midnight'
+  | 'split'
+  | 'diplomatic'
+  | 'monograph'
+  | 'marque'
+  | 'parlor'
+  | 'bauhaus'
+  | 'atelier'
+  | 'solstice'
+  | 'candlelight'
+  | 'nocturne'
+  | 'goldfoil'
+  | 'cantilever'
+  | 'heirloom'
+  | 'colonnade';
 
 export interface TemplateDefinition {
   id: TemplateId;
   name: string;
   description: string;
+  category: Exclude<TemplateCategory, 'all'>;
+  defaultPaletteId: string;
+  defaultAlign: TextAlignment;
+  defaultFont: FontFamilyId;
+  defaultSizes: {
+    recipientSize: number;
+    headlineSize: number;
+    bodySize: number;
+    footerSize: number;
+  };
+  defaultLetterSpacing: number;
+  defaultWeight: TypographySettings['fontWeight'];
+  usesLightMat?: boolean;
 }
 
 export interface GreetingOption {
@@ -25,6 +69,11 @@ export interface CardConfig {
   templateId: TemplateId;
   messageIndex: number;
   customMessage: string | null;
+  paletteId: string;
+  colors: ColorSettings;
+  colorsCustomized: boolean;
+  typography: TypographySettings;
+  typographyCustomized: boolean;
 }
 
 export function getSeasonYears(): { christmasYear: number; newYear: number } {
@@ -49,28 +98,242 @@ export const RECIPIENT_CATEGORIES: { id: RecipientCategory; label: string }[] = 
   { id: 'family', label: 'Family' },
 ];
 
+export const TEMPLATE_CATEGORIES: { id: TemplateCategory; label: string }[] = [
+  { id: 'all', label: 'All (16)' },
+  { id: 'editorial', label: 'Editorial' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'photographic', label: 'Photographic' },
+  { id: 'modern', label: 'Modern' },
+];
+
 export const TEMPLATES: TemplateDefinition[] = [
+  // Original 4 preserved templates
   {
     id: 'broadsheet',
     name: 'Classic Broadsheet',
     description: 'Centered letterpress frame on warm cream',
+    category: 'classic',
+    defaultPaletteId: 'ivory-gold',
+    defaultAlign: 'center',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 27, headlineSize: 56, bodySize: 19, footerSize: 11 },
+    defaultLetterSpacing: -0.01,
+    defaultWeight: 'medium',
   },
   {
     id: 'midnight',
     name: 'Midnight Folio',
     description: 'Monumental numeral masthead on deep navy',
+    category: 'editorial',
+    defaultPaletteId: 'navy-champagne',
+    defaultAlign: 'left',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 27, headlineSize: 56, bodySize: 19, footerSize: 11 },
+    defaultLetterSpacing: -0.01,
+    defaultWeight: 'medium',
   },
   {
     id: 'split',
     name: 'Gallery Split',
     description: 'Asymmetric navy spine paired with pure white',
+    category: 'modern',
+    defaultPaletteId: 'navy-champagne',
+    defaultAlign: 'left',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 25, headlineSize: 48, bodySize: 18, footerSize: 11 },
+    defaultLetterSpacing: -0.01,
+    defaultWeight: 'bold',
+    usesLightMat: true,
   },
   {
     id: 'diplomatic',
     name: 'Diplomatic Letter',
     description: 'Structured navy header with correspondence body',
+    category: 'classic',
+    defaultPaletteId: 'navy-champagne',
+    defaultAlign: 'left',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 26, headlineSize: 52, bodySize: 19, footerSize: 11 },
+    defaultLetterSpacing: -0.01,
+    defaultWeight: 'medium',
+    usesLightMat: true,
+  },
+
+  // 12 New Art-Directed Templates
+  {
+    id: 'monograph',
+    name: 'Monograph',
+    description: 'Minimalist editorial layout with wide margins',
+    category: 'editorial',
+    defaultPaletteId: 'ivory-gold',
+    defaultAlign: 'left',
+    defaultFont: 'playfair',
+    defaultSizes: { recipientSize: 24, headlineSize: 50, bodySize: 17, footerSize: 11 },
+    defaultLetterSpacing: -0.015,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'marque',
+    name: 'Grand Marque',
+    description: 'Luxury double-ruled typographic centerpiece',
+    category: 'editorial',
+    defaultPaletteId: 'midnight-gold',
+    defaultAlign: 'center',
+    defaultFont: 'playfair',
+    defaultSizes: { recipientSize: 24, headlineSize: 58, bodySize: 17, footerSize: 11 },
+    defaultLetterSpacing: 0.01,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'parlor',
+    name: 'Classic Parlor',
+    description: 'Traditional triple-bordered holiday card',
+    category: 'classic',
+    defaultPaletteId: 'red-ivory',
+    defaultAlign: 'center',
+    defaultFont: 'baskerville',
+    defaultSizes: { recipientSize: 22, headlineSize: 42, bodySize: 16, footerSize: 11 },
+    defaultLetterSpacing: 0.01,
+    defaultWeight: 'regular',
+  },
+  {
+    id: 'bauhaus',
+    name: 'Grid Quartet',
+    description: 'Contemporary geometric four-bay Swiss grid',
+    category: 'modern',
+    defaultPaletteId: 'charcoal-champagne',
+    defaultAlign: 'left',
+    defaultFont: 'jakarta',
+    defaultSizes: { recipientSize: 22, headlineSize: 44, bodySize: 16, footerSize: 11 },
+    defaultLetterSpacing: -0.02,
+    defaultWeight: 'bold',
+  },
+  {
+    id: 'atelier',
+    name: 'Atelier Border',
+    description: 'Wide tinted mat framing an ivory reading sheet',
+    category: 'classic',
+    defaultPaletteId: 'forest-white',
+    defaultAlign: 'center',
+    defaultFont: 'lora',
+    defaultSizes: { recipientSize: 24, headlineSize: 46, bodySize: 17, footerSize: 11 },
+    defaultLetterSpacing: 0.0,
+    defaultWeight: 'medium',
+    usesLightMat: true,
+  },
+  {
+    id: 'solstice',
+    name: 'Winter Solstice',
+    description: 'Evergreen still-life photograph, full bleed',
+    category: 'photographic',
+    defaultPaletteId: 'forest-white',
+    defaultAlign: 'center',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 25, headlineSize: 54, bodySize: 18, footerSize: 11 },
+    defaultLetterSpacing: 0.0,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'candlelight',
+    name: 'Hearth & Taper',
+    description: 'Beeswax taper photograph on slate plaster',
+    category: 'photographic',
+    defaultPaletteId: 'navy-champagne',
+    defaultAlign: 'center',
+    defaultFont: 'playfair',
+    defaultSizes: { recipientSize: 23, headlineSize: 48, bodySize: 17, footerSize: 11 },
+    defaultLetterSpacing: 0.0,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'nocturne',
+    name: 'Starlit Pine',
+    description: 'Snow-dusted pine dusk photograph, full bleed',
+    category: 'photographic',
+    defaultPaletteId: 'midnight-gold',
+    defaultAlign: 'left',
+    defaultFont: 'lora',
+    defaultSizes: { recipientSize: 23, headlineSize: 46, bodySize: 17, footerSize: 11 },
+    defaultLetterSpacing: -0.01,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'goldfoil',
+    name: 'Gilded Linen',
+    description: 'Textured cotton paper with evergreen shadow',
+    category: 'photographic',
+    defaultPaletteId: 'ivory-gold',
+    defaultAlign: 'center',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 26, headlineSize: 52, bodySize: 18, footerSize: 11 },
+    defaultLetterSpacing: 0.0,
+    defaultWeight: 'medium',
+  },
+  {
+    id: 'cantilever',
+    name: 'Cantilever',
+    description: 'Modern asymmetrical offset overlapping panel',
+    category: 'modern',
+    defaultPaletteId: 'burgundy-cream',
+    defaultAlign: 'left',
+    defaultFont: 'dm-sans',
+    defaultSizes: { recipientSize: 22, headlineSize: 44, bodySize: 16, footerSize: 11 },
+    defaultLetterSpacing: -0.02,
+    defaultWeight: 'bold',
+    usesLightMat: true,
+  },
+  {
+    id: 'heirloom',
+    name: 'Heirloom Press',
+    description: 'Traditional correspondence stationery composition',
+    category: 'classic',
+    defaultPaletteId: 'emerald-gold',
+    defaultAlign: 'center',
+    defaultFont: 'baskerville',
+    defaultSizes: { recipientSize: 22, headlineSize: 40, bodySize: 16, footerSize: 11 },
+    defaultLetterSpacing: 0.01,
+    defaultWeight: 'regular',
+  },
+  {
+    id: 'colonnade',
+    name: 'Colonnade',
+    description: 'Minimal architectural three-column rule bays',
+    category: 'editorial',
+    defaultPaletteId: 'royal-silver',
+    defaultAlign: 'center',
+    defaultFont: 'cormorant',
+    defaultSizes: { recipientSize: 25, headlineSize: 52, bodySize: 18, footerSize: 11 },
+    defaultLetterSpacing: 0.0,
+    defaultWeight: 'medium',
   },
 ];
+
+export function getTemplateById(id: TemplateId): TemplateDefinition {
+  return TEMPLATES.find((t) => t.id === id) ?? TEMPLATES[0];
+}
+
+export function getTemplateDefaultDesign(id: TemplateId): {
+  paletteId: string;
+  colors: ColorSettings;
+  typography: TypographySettings;
+} {
+  const tpl = getTemplateById(id);
+  const palette = getPaletteById(tpl.defaultPaletteId);
+  return {
+    paletteId: palette.id,
+    colors: { ...palette.colors },
+    typography: {
+      fontFamily: tpl.defaultFont,
+      fontWeight: tpl.defaultWeight,
+      letterSpacing: tpl.defaultLetterSpacing,
+      textAlign: tpl.defaultAlign,
+      recipientSize: tpl.defaultSizes.recipientSize,
+      headlineSize: tpl.defaultSizes.headlineSize,
+      bodySize: tpl.defaultSizes.bodySize,
+      footerSize: tpl.defaultSizes.footerSize,
+    },
+  };
+}
 
 export const GREETINGS: Record<Occasion, Record<RecipientCategory, GreetingOption[]>> = {
   christmas: {
@@ -239,6 +502,8 @@ export const GREETINGS: Record<Occasion, Record<RecipientCategory, GreetingOptio
   },
 };
 
+const initialDesign = getTemplateDefaultDesign('broadsheet');
+
 export const DEFAULT_CONFIG: CardConfig = {
   occasion: 'christmas',
   category: 'friend',
@@ -247,6 +512,11 @@ export const DEFAULT_CONFIG: CardConfig = {
   templateId: 'broadsheet',
   messageIndex: 0,
   customMessage: null,
+  paletteId: initialDesign.paletteId,
+  colors: initialDesign.colors,
+  colorsCustomized: false,
+  typography: initialDesign.typography,
+  typographyCustomized: false,
 };
 
 export function getActiveGreeting(config: CardConfig): GreetingOption {

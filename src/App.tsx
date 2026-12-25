@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ColorSettings,
+  TypographySettings,
+  getPaletteById,
+} from './data/design';
+import {
   CardConfig,
   DEFAULT_CONFIG,
   GREETINGS,
   Occasion,
   RecipientCategory,
   TemplateId,
+  getTemplateDefaultDesign,
 } from './data/greetings';
 import {
   exportCardNodeToPng,
@@ -13,11 +19,12 @@ import {
   waitForCardFonts,
 } from './lib/cardExport';
 import { GreetingCard } from './components/GreetingCard';
-import { StudioControls } from './components/StudioControls';
+import { StudioControls, StudioTab } from './components/StudioControls';
 import { CardPreview, FeedbackState } from './components/CardPreview';
 
 export default function App() {
   const [config, setConfig] = useState<CardConfig>(DEFAULT_CONFIG);
+  const [activeTab, setActiveTab] = useState<StudioTab>('content');
   const [generationTick, setGenerationTick] = useState(0);
   const [isDownloading, setIsDownloading] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackState>(null);
@@ -27,6 +34,13 @@ export default function App() {
 
   useEffect(() => {
     void waitForCardFonts();
+  }, []);
+
+  const handleNavTab = useCallback((tab: StudioTab) => {
+    setActiveTab(tab);
+    document
+      .getElementById('customize')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
   const handleChangeOccasion = useCallback((occasion: Occasion) => {
@@ -77,8 +91,74 @@ export default function App() {
   }, []);
 
   const handleSelectTemplate = useCallback((templateId: TemplateId) => {
-    setConfig((prev) => ({ ...prev, templateId }));
+    setConfig((prev) => {
+      const defaults = getTemplateDefaultDesign(templateId);
+      return {
+        ...prev,
+        templateId,
+        // Preserve user message, recipient, sender, occasion, and category.
+        // Only apply template native colours/typography if user has not locked overrides.
+        paletteId: prev.colorsCustomized ? prev.paletteId : defaults.paletteId,
+        colors: prev.colorsCustomized ? prev.colors : defaults.colors,
+        typography: prev.typographyCustomized
+          ? prev.typography
+          : defaults.typography,
+      };
+    });
     setFeedback(null);
+  }, []);
+
+  const handleChangeTypography = useCallback(
+    (patch: Partial<TypographySettings>) => {
+      setConfig((prev) => ({
+        ...prev,
+        typographyCustomized: true,
+        typography: { ...prev.typography, ...patch },
+      }));
+      setFeedback(null);
+    },
+    [],
+  );
+
+  const handleSelectPalette = useCallback((paletteId: string) => {
+    const palette = getPaletteById(paletteId);
+    setConfig((prev) => ({
+      ...prev,
+      paletteId: palette.id,
+      colors: { ...palette.colors },
+      colorsCustomized: true,
+    }));
+    setFeedback(null);
+  }, []);
+
+  const handleChangeColor = useCallback(
+    (key: keyof ColorSettings, value: string) => {
+      setConfig((prev) => ({
+        ...prev,
+        colorsCustomized: true,
+        colors: { ...prev.colors, [key]: value },
+      }));
+      setFeedback(null);
+    },
+    [],
+  );
+
+  const handleRestoreDefaultDesign = useCallback(() => {
+    setConfig((prev) => {
+      const defaults = getTemplateDefaultDesign(prev.templateId);
+      return {
+        ...prev,
+        paletteId: defaults.paletteId,
+        colors: defaults.colors,
+        colorsCustomized: false,
+        typography: defaults.typography,
+        typographyCustomized: false,
+      };
+    });
+    setFeedback({
+      type: 'generate',
+      text: 'Restored default typography and colours for this template.',
+    });
   }, []);
 
   const handleGenerate = useCallback(() => {
@@ -97,6 +177,7 @@ export default function App() {
 
   const handleReset = useCallback(() => {
     setConfig(DEFAULT_CONFIG);
+    setActiveTab('content');
     setGenerationTick((prev) => prev + 1);
     setFeedback({
       type: 'generate',
@@ -152,18 +233,33 @@ export default function App() {
             aria-label="Primary"
             className="hidden items-center gap-7 text-sm font-medium text-navy-800 md:flex"
           >
-            <a
-              href="#customize"
-              className="transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+            <button
+              type="button"
+              onClick={() => handleNavTab('content')}
+              className={`transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 ${
+                activeTab === 'content' ? 'text-navy-900 underline' : ''
+              }`}
             >
-              Customize
-            </a>
-            <a
-              href="#templates"
-              className="transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0"
+              Content
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavTab('templates')}
+              className={`transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 ${
+                activeTab === 'templates' ? 'text-navy-900 underline' : ''
+              }`}
             >
               Templates
-            </a>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNavTab('design')}
+              className={`transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0 ${
+                activeTab === 'design' ? 'text-navy-900 underline' : ''
+              }`}
+            >
+              Design
+            </button>
             <a
               href="#preview"
               className="transition-colors hover:text-navy-900 hover:underline underline-offset-4 whitespace-nowrap shrink-0"
@@ -191,7 +287,7 @@ export default function App() {
               Editorial Greeting Cards for the Season
             </h1>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-navy-800/75 sm:text-[15px]">
-              Choose an occasion and recipient, personalize your message, select one of four print-inspired templates, and export a high-resolution PNG or share via WhatsApp.
+              Choose from sixteen art-directed templates, customize typography and curated colour palettes, and export a high-resolution PNG or share via WhatsApp.
             </p>
           </div>
         </div>
@@ -202,6 +298,8 @@ export default function App() {
             <div className="lg:col-span-6">
               <StudioControls
                 config={config}
+                activeTab={activeTab}
+                onChangeTab={setActiveTab}
                 onChangeOccasion={handleChangeOccasion}
                 onChangeCategory={handleChangeCategory}
                 onChangeRecipientName={handleChangeRecipientName}
@@ -209,6 +307,10 @@ export default function App() {
                 onChangeCustomMessage={handleChangeCustomMessage}
                 onCycleMessage={handleCycleMessage}
                 onSelectTemplate={handleSelectTemplate}
+                onChangeTypography={handleChangeTypography}
+                onSelectPalette={handleSelectPalette}
+                onChangeColor={handleChangeColor}
+                onRestoreDefaultDesign={handleRestoreDefaultDesign}
                 onGenerate={handleGenerate}
                 onReset={handleReset}
               />

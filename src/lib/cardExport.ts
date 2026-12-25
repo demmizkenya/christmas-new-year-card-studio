@@ -7,7 +7,7 @@ import {
 
 export const EXPORT_WIDTH = 600;
 export const EXPORT_HEIGHT = 750;
-export const EXPORT_PIXEL_RATIO = 2; // Produces exact 1200 x 1500 px PNG
+export const EXPORT_PIXEL_RATIO = 2; // Exact 1200 x 1500 px PNG output
 
 function slugify(value: string): string {
   return value
@@ -21,7 +21,7 @@ function slugify(value: string): string {
 export function getCardFilename(config: CardConfig): string {
   const occasionSlug = config.occasion === 'christmas' ? 'christmas' : 'new-year';
   const targetSlug = slugify(config.recipientName || config.category);
-  return `${occasionSlug}-card-${targetSlug || 'greeting'}.png`;
+  return `${occasionSlug}-${config.templateId}-${targetSlug || 'greeting'}.png`;
 }
 
 export async function waitForCardFonts(): Promise<void> {
@@ -30,10 +30,22 @@ export async function waitForCardFonts(): Promise<void> {
     await Promise.all([
       document.fonts.load('400 20px "Cormorant Garamond"'),
       document.fonts.load('500 48px "Cormorant Garamond"'),
-      document.fonts.load('600 48px "Cormorant Garamond"'),
-      document.fonts.load('italic 400 24px "Cormorant Garamond"'),
-      document.fonts.load('500 12px "Plus Jakarta Sans"'),
-      document.fonts.load('600 12px "Plus Jakarta Sans"'),
+      document.fonts.load('700 48px "Cormorant Garamond"'),
+      document.fonts.load('italic 500 24px "Cormorant Garamond"'),
+      document.fonts.load('400 20px "Playfair Display"'),
+      document.fonts.load('500 48px "Playfair Display"'),
+      document.fonts.load('700 48px "Playfair Display"'),
+      document.fonts.load('400 20px "Lora"'),
+      document.fonts.load('500 48px "Lora"'),
+      document.fonts.load('700 48px "Lora"'),
+      document.fonts.load('400 20px "Libre Baskerville"'),
+      document.fonts.load('700 48px "Libre Baskerville"'),
+      document.fonts.load('400 18px "Plus Jakarta Sans"'),
+      document.fonts.load('500 24px "Plus Jakarta Sans"'),
+      document.fonts.load('700 44px "Plus Jakarta Sans"'),
+      document.fonts.load('400 18px "DM Sans"'),
+      document.fonts.load('500 24px "DM Sans"'),
+      document.fonts.load('700 44px "DM Sans"'),
     ]);
     await document.fonts.ready;
   } catch {
@@ -41,11 +53,32 @@ export async function waitForCardFonts(): Promise<void> {
   }
 }
 
+async function waitForImagesInNode(node: HTMLElement): Promise<void> {
+  const images = Array.from(node.querySelectorAll('img'));
+  await Promise.all(
+    images.map(async (img) => {
+      if (!img.complete) {
+        await new Promise<void>((resolve) => {
+          img.addEventListener('load', () => resolve(), { once: true });
+          img.addEventListener('error', () => resolve(), { once: true });
+        });
+      }
+      if (typeof img.decode === 'function') {
+        try {
+          await img.decode();
+        } catch {
+          // Ignore decode failures for graceful fallback
+        }
+      }
+    }),
+  );
+}
+
 export async function exportCardNodeToPng(
   node: HTMLElement,
   config: CardConfig,
 ): Promise<string> {
-  await waitForCardFonts();
+  await Promise.all([waitForCardFonts(), waitForImagesInNode(node)]);
 
   let dataUrl: string;
   try {
@@ -56,7 +89,7 @@ export async function exportCardNodeToPng(
       cacheBust: true,
     });
   } catch {
-    // Fallback if cross-origin stylesheet font reading is restricted by browser sandbox
+    // Retry without external stylesheet embedding if sandbox restricts CORS font reading
     dataUrl = await toPng(node, {
       width: EXPORT_WIDTH,
       height: EXPORT_HEIGHT,
