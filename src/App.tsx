@@ -342,10 +342,10 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Offscreen native 600x750 render surface for html-to-image 1200x1500 PNG export */}
+      {/* Offscreen native 600x750 render surface kept inside viewport layout pass for accurate html-to-image capture */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-0 left-[-10000px] overflow-hidden"
+        className="pointer-events-none fixed top-0 left-0 z-[-10] h-[750px] w-[600px] overflow-hidden opacity-0"
       >
         <GreetingCard ref={exportNodeRef} config={config} />
       </div>

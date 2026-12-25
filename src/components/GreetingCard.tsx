@@ -11,6 +11,12 @@ import {
   getRecipientSalutation,
   getSeasonYear,
 } from '../data/greetings';
+import { computeFittedTypography } from '../lib/cardLayout';
+import {
+  CardMessageSection,
+  CardSignatureFooter,
+  alignToItems,
+} from './CardParts';
 
 interface GreetingCardProps {
   config: CardConfig;
@@ -35,17 +41,24 @@ function getReadableText(bgHex: string): string {
   return getLuminance(bgHex) > 0.55 ? '#0E1D34' : '#FAF6EE';
 }
 
-function alignToFlex(align: 'left' | 'center' | 'right'): string {
-  if (align === 'left') return 'items-start text-left';
-  if (align === 'right') return 'items-end text-right';
-  return 'items-center text-center';
-}
+const ROOT_STYLE: CSSProperties = {
+  width: '600px',
+  height: '750px',
+  boxSizing: 'border-box',
+  overflow: 'hidden',
+  position: 'relative',
+  userSelect: 'none',
+};
 
-function alignToJustify(align: 'left' | 'center' | 'right'): string {
-  if (align === 'left') return 'justify-start';
-  if (align === 'right') return 'justify-end';
-  return 'justify-center';
-}
+const KICKER_STYLE: CSSProperties = {
+  margin: 0,
+  fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
+  fontSize: '10.5px',
+  letterSpacing: '0.24em',
+  fontWeight: 600,
+  lineHeight: 1.35,
+  textTransform: 'uppercase',
+};
 
 export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
   function GreetingCard({ config }, ref) {
@@ -59,14 +72,26 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     const seasonMonth = config.occasion === 'christmas' ? 'December' : 'January';
     const seasonWord =
       config.occasion === 'christmas' ? 'Christmas' : 'New Year';
+    const dateLabel = `${seasonMonth} ${year}`;
+    const recipientLabel = `For ${categoryLabel}`;
     const sender = config.senderName.trim();
 
     const { bg, primary, secondary, accent } = config.colors;
     const t = config.typography;
     const fontFamily = getFontCssFamily(t.fontFamily);
     const fontWeight = getFontWeightValue(t.fontWeight);
-    const alignClass = alignToFlex(t.textAlign);
-    const justifyClass = alignToJustify(t.textAlign);
+    const alignCss = alignToItems(t.textAlign);
+
+    const fitted = computeFittedTypography({
+      templateId: config.templateId,
+      typography: t,
+      headline: greeting.headline,
+      salutation,
+      body: greeting.body,
+      closing: greeting.closing,
+      sender,
+      metaText: `${dateLabel} · ${recipientLabel}`,
+    });
 
     const isBgLight = getLuminance(bg) > 0.55;
     const darkSurface = isBgLight ? primary : bg;
@@ -78,123 +103,82 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     const ruleOnLight = 'rgba(14,29,52,0.16)';
     const cardRule = isBgLight ? ruleOnLight : ruleOnDark;
 
-    const headlineStyle: CSSProperties = {
+    const headlineCss: CSSProperties = {
+      margin: 0,
+      maxWidth: '100%',
       fontFamily,
       fontWeight,
-      fontSize: `${t.headlineSize}px`,
-      letterSpacing: `${t.letterSpacing}em`,
-      lineHeight: 1.05,
+      fontSize: `${fitted.headlineSize}px`,
+      letterSpacing: `${fitted.letterSpacing}em`,
+      lineHeight: fitted.headlineLineHeight,
+      overflowWrap: 'break-word',
+      wordBreak: 'break-word',
     };
 
-    const recipientStyle: CSSProperties = {
-      fontFamily,
-      fontWeight: Math.max(400, fontWeight - 100),
-      fontSize: `${t.recipientSize}px`,
-      letterSpacing: `${Math.min(t.letterSpacing, 0.06)}em`,
-      lineHeight: 1.25,
-    };
-
-    const bodyStyle: CSSProperties = {
-      fontFamily,
-      fontSize: `${t.bodySize}px`,
-      letterSpacing: `${t.letterSpacing * 0.5}em`,
-      lineHeight: 1.66,
-    };
-
-    const footerStyle: CSSProperties = {
-      fontSize: `${t.footerSize}px`,
-      letterSpacing: '0.18em',
-      lineHeight: 1.35,
-    };
-
-    const footerSenderStyle: CSSProperties = {
-      fontFamily,
-      fontWeight: Math.min(700, Math.max(500, fontWeight)),
-      fontSize: `${Math.round(t.footerSize * 1.9)}px`,
-      lineHeight: 1.2,
-    };
-
-    const kickerStyle: CSSProperties = {
-      fontSize: '10.5px',
-      letterSpacing: '0.25em',
-      fontWeight: 600,
-    };
+    const gridGap = `${fitted.sectionGap}px`;
 
     // 1. Classic Broadsheet (Preserved Original)
     if (config.templateId === 'broadsheet') {
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col overflow-hidden p-[34px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: '34px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
           <div
-            className={`flex h-full w-full flex-col justify-between px-[44px] py-[46px] ${alignClass}`}
-            style={{ border: `1px solid ${primary}` }}
+            style={{
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              padding: '44px 44px 40px',
+              border: `1px solid ${primary}`,
+            }}
           >
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                {greeting.kicker}
-              </p>
-              <div
-                className="mt-[22px] h-[1px] w-[52px]"
-                style={{ backgroundColor: accent }}
-              />
-              <h2
-                className="mt-[26px] max-w-full break-words"
-                style={{ ...headlineStyle, color: primary }}
-              >
-                {greeting.headline}
-              </h2>
-              <p
-                className="mt-[14px] italic tabular-nums"
-                style={{ fontFamily, fontSize: '21px', color: accent }}
-              >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+              <div style={{ width: '52px', height: '1px', backgroundColor: accent, flexShrink: 0 }} />
+              <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+              <p style={{ margin: 0, fontFamily, fontSize: '20px', fontStyle: 'italic', lineHeight: 1.2, color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </p>
-            </div>
+            </header>
 
-            <div className={`my-auto flex w-full max-w-[430px] flex-col py-[20px] ${alignClass}`}>
-              <p
-                className="max-w-full break-words italic"
-                style={{ ...recipientStyle, color: primary }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[18px] max-w-full break-words"
-                style={{ ...bodyStyle, color: secondary }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor={primary}
+              bodyColor={secondary}
+              maxBodyWidth={430}
+            />
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <div
-                className="mb-[22px] h-[1px] w-[200px]"
-                style={{ backgroundColor: cardRule }}
-              />
-              <p
-                className="italic"
-                style={{ fontFamily, fontSize: `${Math.max(15, t.footerSize + 6)}px`, color: secondary }}
-              >
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p
-                  className="mt-[6px] max-w-full break-words"
-                  style={{ ...footerSenderStyle, color: primary }}
-                >
-                  {sender}
-                </p>
-              )}
-              <p
-                className="mt-[20px] uppercase tabular-nums"
-                style={{ ...footerStyle, color: accent }}
-              >
-                {seasonMonth} {year} · For {categoryLabel}
-              </p>
-            </div>
+            <CardSignatureFooter
+              variant="stacked"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={dateLabel}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor={secondary}
+              senderColor={primary}
+              metaColor={accent}
+              ruleColor={cardRule}
+            />
           </div>
         </div>
       );
@@ -205,87 +189,65 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col justify-between overflow-hidden px-[52px] py-[48px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto auto minmax(0, 1fr) auto',
+            rowGap: gridGap,
+            padding: '48px 52px 44px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
-          <div className="flex flex-col">
-            <div className="flex items-start justify-between gap-6">
-              <span
-                className="font-serif text-[78px] font-normal leading-[0.86] tracking-[-0.03em] tabular-nums"
-                style={{ color: accent }}
-              >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '24px' }}>
+              <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '74px', fontWeight: 400, lineHeight: 0.9, letterSpacing: '-0.03em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </span>
-              <div className="pt-[6px] text-right">
-                <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                  {seasonWord}
-                </p>
-                <p
-                  className="mt-[6px] uppercase"
-                  style={{ fontSize: '10px', letterSpacing: '0.2em', color: secondary }}
-                >
-                  For {categoryLabel}
+              <div style={{ paddingTop: '6px', textAlign: 'right', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <p style={{ ...KICKER_STYLE, color: accent }}>{seasonWord}</p>
+                <p style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, letterSpacing: '0.2em', color: secondary }}>
+                  {recipientLabel}
                 </p>
               </div>
             </div>
-            <div className="mt-[30px] h-[1px] w-full" style={{ backgroundColor: accent }} />
+            <div style={{ width: '100%', height: '1px', backgroundColor: accent }} />
           </div>
 
-          <div className={`my-auto flex w-full flex-col py-[24px] ${alignClass}`}>
-            <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-              {greeting.kicker}
-            </p>
-            <h2
-              className="mt-[14px] max-w-full break-words"
-              style={{ ...headlineStyle, color: primary }}
-            >
-              {greeting.headline}
-            </h2>
-            <div
-              className="mt-[24px] h-[1px] w-[64px]"
-              style={{ backgroundColor: accent }}
-            />
-            <p
-              className="mt-[24px] max-w-full break-words italic"
-              style={{ ...recipientStyle, color: accent }}
-            >
-              {salutation}
-            </p>
-            <p
-              className="mt-[16px] max-w-[475px] break-words"
-              style={{ ...bodyStyle, color: secondary }}
-            >
-              {greeting.body}
-            </p>
-          </div>
+          <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
+            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+          </header>
 
-          <div className="flex flex-col">
-            <div className="mb-[20px] h-[1px] w-full" style={{ backgroundColor: cardRule }} />
-            <div className="flex items-end justify-between gap-4">
-              <div className="min-w-0">
-                <p
-                  className="italic"
-                  style={{ fontFamily, fontSize: `${Math.max(15, t.footerSize + 5)}px`, color: accent }}
-                >
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p
-                    className="mt-[4px] break-words"
-                    style={{ ...footerSenderStyle, color: primary }}
-                  >
-                    {sender}
-                  </p>
-                )}
-              </div>
-              <p
-                className="shrink-0 uppercase tabular-nums"
-                style={{ ...footerStyle, color: secondary }}
-              >
-                {seasonMonth} {year}
-              </p>
-            </div>
-          </div>
+          <CardMessageSection
+            salutation={salutation}
+            body={greeting.body}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            salutationColor={accent}
+            bodyColor={secondary}
+            maxBodyWidth={475}
+            showTopRule
+            ruleColor={accent}
+          />
+
+          <CardSignatureFooter
+            variant="split"
+            closing={greeting.closing}
+            sender={sender}
+            dateLabel={dateLabel}
+            recipientLabel={recipientLabel}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            closingColor={accent}
+            senderColor={primary}
+            metaColor={secondary}
+            ruleColor={cardRule}
+          />
         </div>
       );
     }
@@ -295,99 +257,92 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-row overflow-hidden select-none"
-          style={{ backgroundColor: lightSheet, color: lightSheetInk }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateColumns: '190px 3px minmax(0, 1fr)',
+            backgroundColor: lightSheet,
+            color: lightSheetInk,
+          }}
         >
-          <div
-            className="flex h-full w-[190px] shrink-0 flex-col justify-between px-[28px] py-[46px]"
-            style={{ backgroundColor: darkSurface, color: darkSurfaceInk }}
+          <aside
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              padding: '46px 26px',
+              boxSizing: 'border-box',
+              backgroundColor: darkSurface,
+              color: darkSurfaceInk,
+            }}
           >
-            <div>
-              <p
-                className="font-serif text-[46px] font-normal leading-none tracking-[-0.02em] tabular-nums"
-                style={{ color: accent }}
-              >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <p style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '46px', fontWeight: 400, lineHeight: 1, letterSpacing: '-0.02em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </p>
-              <div className="mt-[18px] h-[1px] w-[36px]" style={{ backgroundColor: accent }} />
-              <p
-                className="mt-[14px] uppercase"
-                style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.22em', color: darkSurfaceInk }}
-              >
+              <div style={{ width: '36px', height: '1px', backgroundColor: accent }} />
+              <p style={{ ...KICKER_STYLE, fontSize: '10px', color: darkSurfaceInk }}>
                 {seasonWord}
               </p>
             </div>
-            <div>
-              <p
-                className="uppercase"
-                style={{ fontSize: '9.5px', letterSpacing: '0.22em', color: accent }}
-              >
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <p style={{ ...KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.2em', color: accent }}>
                 Prepared For
               </p>
-              <p className="mt-[6px] font-serif text-[20px] font-medium leading-snug">
+              <p style={{ margin: 0, fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '21px', fontWeight: 500, lineHeight: 1.25 }}>
                 {categoryLabel}
               </p>
-              <div
-                className="mt-[20px] h-[1px] w-full"
-                style={{ backgroundColor: 'rgba(255,255,255,0.22)' }}
-              />
-              <p
-                className="mt-[14px] uppercase"
-                style={{ fontSize: '9.5px', letterSpacing: '0.18em', opacity: 0.78 }}
-              >
+              <div style={{ width: '100%', height: '1px', backgroundColor: 'rgba(255,255,255,0.22)', marginTop: '6px' }} />
+              <p style={{ ...KICKER_STYLE, fontSize: '9.5px', fontWeight: 500, letterSpacing: '0.18em', opacity: 0.82 }}>
                 {seasonMonth} Edition
               </p>
             </div>
-          </div>
+          </aside>
 
-          <div className="h-full w-[3px] shrink-0" style={{ backgroundColor: accent }} />
+          <div style={{ backgroundColor: accent }} />
 
-          <div className={`flex h-full min-w-0 flex-1 flex-col justify-between px-[38px] py-[46px] ${alignClass}`}>
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                {greeting.kicker}
-              </p>
-              <h2
-                className="mt-[14px] max-w-full break-words"
-                style={{ ...headlineStyle, fontSize: `${Math.min(t.headlineSize, 56)}px`, color: lightSheetInk }}
-              >
-                {greeting.headline}
-              </h2>
-              <div className="mt-[22px] h-[1px] w-full" style={{ backgroundColor: ruleOnLight }} />
-            </div>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              height: '100%',
+              minWidth: 0,
+              boxSizing: 'border-box',
+              padding: '44px 36px 40px',
+            }}
+          >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '18px', borderBottom: `1px solid ${ruleOnLight}`, ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+            </header>
 
-            <div className={`my-auto flex w-full flex-col py-[20px] ${alignClass}`}>
-              <p
-                className="max-w-full break-words italic"
-                style={{ ...recipientStyle, color: lightSheetInk }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[18px] max-w-full break-words"
-                style={{ ...bodyStyle, color: lightSheetMuted }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor={lightSheetInk}
+              bodyColor={lightSheetMuted}
+            />
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <div className="mb-[18px] h-[1px] w-[48px]" style={{ backgroundColor: accent }} />
-              <p
-                className="italic"
-                style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 5)}px`, color: lightSheetMuted }}
-              >
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p
-                  className="mt-[4px] max-w-full break-words"
-                  style={{ ...footerSenderStyle, color: lightSheetInk }}
-                >
-                  {sender}
-                </p>
-              )}
-            </div>
+            <CardSignatureFooter
+              variant="compact"
+              closing={greeting.closing}
+              sender={sender}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor={lightSheetMuted}
+              senderColor={lightSheetInk}
+              metaColor={accent}
+              accentBarColor={accent}
+              topBorder={false}
+            />
           </div>
         </div>
       );
@@ -398,93 +353,82 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col overflow-hidden select-none"
-          style={{ backgroundColor: lightSheet, color: lightSheetInk }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto 4px minmax(0, 1fr)',
+            backgroundColor: lightSheet,
+            color: lightSheetInk,
+          }}
         >
-          <div
-            className={`flex h-[222px] w-full shrink-0 flex-col justify-center px-[48px] ${alignClass}`}
-            style={{ backgroundColor: darkSurface, color: darkSurfaceInk }}
+          <header
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              gap: '12px',
+              minHeight: '198px',
+              padding: '36px 48px',
+              boxSizing: 'border-box',
+              backgroundColor: darkSurface,
+              color: darkSurfaceInk,
+              ...alignCss,
+            }}
           >
-            <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-              {greeting.kicker}
-            </p>
-            <h2
-              className="mt-[12px] max-w-full break-words"
-              style={{ ...headlineStyle, fontSize: `${Math.min(t.headlineSize, 58)}px`, color: darkSurfaceInk }}
-            >
-              {greeting.headline}
-            </h2>
-            <p
-              className="mt-[12px] uppercase tabular-nums"
-              style={{ fontSize: '10.5px', letterSpacing: '0.24em', opacity: 0.8 }}
-            >
+            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+            <h2 style={{ ...headlineCss, color: darkSurfaceInk }}>{greeting.headline}</h2>
+            <p style={{ ...KICKER_STYLE, fontWeight: 500, opacity: 0.82, fontVariantNumeric: 'tabular-nums' }}>
               {seasonWord} · {year}
             </p>
-          </div>
+          </header>
 
-          <div className="h-[4px] w-full shrink-0" style={{ backgroundColor: accent }} />
+          <div style={{ backgroundColor: accent }} />
 
-          <div className="flex flex-1 flex-col justify-between px-[54px] py-[42px]">
-            <div
-              className="flex items-center justify-between pb-[16px]"
-              style={{ borderBottom: `1px solid ${ruleOnLight}` }}
-            >
-              <span
-                className="uppercase"
-                style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.22em', color: lightSheetMuted }}
-              >
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: `${Math.max(14, Math.round(fitted.sectionGap * 0.85))}px`,
+              minHeight: 0,
+              boxSizing: 'border-box',
+              padding: '32px 54px 36px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '14px', borderBottom: `1px solid ${ruleOnLight}`, gap: '16px' }}>
+              <span style={{ ...KICKER_STYLE, fontSize: '10px', color: lightSheetMuted }}>
                 Personal Correspondence
               </span>
-              <span
-                className="uppercase tabular-nums"
-                style={{ fontSize: '10px', fontWeight: 500, letterSpacing: '0.2em', color: accent }}
-              >
-                {seasonMonth} {year}
+              <span style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: accent, fontVariantNumeric: 'tabular-nums' }}>
+                {dateLabel}
               </span>
             </div>
 
-            <div className={`my-auto flex w-full flex-col py-[24px] ${alignClass}`}>
-              <p
-                className="max-w-full break-words italic"
-                style={{ ...recipientStyle, color: lightSheetInk }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[20px] max-w-[475px] break-words"
-                style={{ ...bodyStyle, color: lightSheetMuted }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor={lightSheetInk}
+              bodyColor={lightSheetMuted}
+              maxBodyWidth={475}
+            />
 
-            <div
-              className="flex items-end justify-between gap-6 pt-[20px]"
-              style={{ borderTop: `1px solid ${ruleOnLight}` }}
-            >
-              <div className="min-w-0">
-                <p
-                  className="italic"
-                  style={{ fontFamily, fontSize: `${Math.max(15, t.footerSize + 5)}px`, color: lightSheetMuted }}
-                >
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p
-                    className="mt-[4px] break-words"
-                    style={{ ...footerSenderStyle, color: lightSheetInk }}
-                  >
-                    {sender}
-                  </p>
-                )}
-              </div>
-              <p
-                className="shrink-0 text-right uppercase"
-                style={{ ...footerStyle, color: accent }}
-              >
-                For {categoryLabel}
-              </p>
-            </div>
+            <CardSignatureFooter
+              variant="split"
+              closing={greeting.closing}
+              sender={sender}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor={lightSheetMuted}
+              senderColor={lightSheetInk}
+              metaColor={accent}
+              ruleColor={ruleOnLight}
+            />
           </div>
         </div>
       );
@@ -495,70 +439,59 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col justify-between overflow-hidden px-[64px] py-[62px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto auto minmax(0, 1fr) auto',
+            rowGap: gridGap,
+            padding: '54px 62px 50px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
-          <div className="flex items-center justify-between">
-            <span
-              className="uppercase"
-              style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.24em', color: accent }}
-            >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
+            <span style={{ ...KICKER_STYLE, fontSize: '10px', color: accent }}>
               {seasonWord} Edition
             </span>
-            <span
-              className="uppercase tabular-nums"
-              style={{ fontSize: '10px', fontWeight: 500, letterSpacing: '0.22em', color: secondary }}
-            >
+            <span style={{ ...KICKER_STYLE, fontSize: '10px', fontWeight: 500, color: secondary, fontVariantNumeric: 'tabular-nums' }}>
               No. {year}
             </span>
           </div>
 
-          <div className={`my-auto flex w-full flex-col py-[36px] ${alignClass}`}>
-            <p
-              className="font-serif text-[13px] italic"
-              style={{ color: accent }}
-            >
+          <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '20px', borderBottom: `1px solid ${cardRule}`, ...alignCss }}>
+            <p style={{ margin: 0, fontFamily, fontSize: '14px', fontStyle: 'italic', color: accent }}>
               {greeting.kicker}
             </p>
-            <h2
-              className="mt-[18px] max-w-full break-words pb-[22px]"
-              style={{
-                ...headlineStyle,
-                color: primary,
-                borderBottom: `1px solid ${cardRule}`,
-              }}
-            >
-              {greeting.headline}
-            </h2>
-            <p
-              className="mt-[34px] max-w-full break-words italic"
-              style={{ ...recipientStyle, color: primary }}
-            >
-              {salutation}
-            </p>
-            <p
-              className="mt-[18px] max-w-[440px] break-words"
-              style={{ ...bodyStyle, color: secondary }}
-            >
-              {greeting.body}
-            </p>
-          </div>
+            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+          </header>
 
-          <div className="flex items-end justify-between gap-4 pt-[18px]" style={{ borderTop: `1px solid ${accent}` }}>
-            <div className="min-w-0">
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 5)}px`, color: secondary }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: primary }}>
-                  {sender}
-                </p>
-              )}
-            </div>
-            <p className="shrink-0 uppercase" style={{ ...footerStyle, color: accent }}>
-              For {categoryLabel}
-            </p>
-          </div>
+          <CardMessageSection
+            salutation={salutation}
+            body={greeting.body}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            salutationColor={primary}
+            bodyColor={secondary}
+            maxBodyWidth={450}
+          />
+
+          <CardSignatureFooter
+            variant="split"
+            closing={greeting.closing}
+            sender={sender}
+            dateLabel={dateLabel}
+            recipientLabel={recipientLabel}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            closingColor={secondary}
+            senderColor={primary}
+            metaColor={accent}
+            ruleColor={accent}
+          />
         </div>
       );
     }
@@ -568,62 +501,64 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col justify-between overflow-hidden px-[48px] py-[50px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto auto minmax(0, 1fr) auto',
+            rowGap: `${Math.max(14, Math.round(fitted.sectionGap * 0.85))}px`,
+            padding: '48px 50px 44px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
-          <div
-            className="flex flex-col py-[36px]"
+          <header
             style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              padding: '30px 0',
               borderTop: `2px solid ${accent}`,
               borderBottom: `2px solid ${accent}`,
+              ...alignCss,
             }}
           >
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                {greeting.kicker} · {year}
-              </p>
-              <h2
-                className="mt-[16px] max-w-full break-words"
-                style={{ ...headlineStyle, color: primary }}
-              >
-                {greeting.headline}
-              </h2>
-            </div>
-          </div>
-
-          <div className="mx-auto my-[20px] h-[44px] w-[1px]" style={{ backgroundColor: accent }} />
-
-          <div className={`flex w-full flex-col ${alignClass}`}>
-            <p
-              className="max-w-full break-words italic"
-              style={{ ...recipientStyle, color: accent }}
-            >
-              {salutation}
+            <p style={{ ...KICKER_STYLE, color: accent }}>
+              {greeting.kicker} · {year}
             </p>
-            <p
-              className="mt-[16px] max-w-[430px] break-words"
-              style={{ ...bodyStyle, color: secondary }}
-            >
-              {greeting.body}
-            </p>
+            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+          </header>
+
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <div style={{ width: '1px', height: '32px', backgroundColor: accent }} />
           </div>
 
-          <div className="mt-auto flex flex-col pt-[30px]">
-            <div className="mb-[20px] h-[1px] w-full" style={{ backgroundColor: cardRule }} />
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: secondary }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: primary }}>
-                  {sender}
-                </p>
-              )}
-              <p className="mt-[16px] uppercase tabular-nums" style={{ ...footerStyle, color: accent }}>
-                {seasonMonth} {year} · {categoryLabel}
-              </p>
-            </div>
-          </div>
+          <CardMessageSection
+            salutation={salutation}
+            body={greeting.body}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            salutationColor={accent}
+            bodyColor={secondary}
+            maxBodyWidth={440}
+          />
+
+          <CardSignatureFooter
+            variant="stacked"
+            closing={greeting.closing}
+            sender={sender}
+            dateLabel={dateLabel}
+            recipientLabel={categoryLabel}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            closingColor={secondary}
+            senderColor={primary}
+            metaColor={accent}
+            ruleColor={cardRule}
+          />
         </div>
       );
     }
@@ -633,21 +568,33 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col overflow-hidden p-[24px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'flex',
+            flexDirection: 'column',
+            padding: '24px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
-          <div
-            className="flex h-full w-full flex-col p-[10px]"
-            style={{ border: `1px solid ${accent}` }}
-          >
+          <div style={{ display: 'flex', flex: 1, flexDirection: 'column', padding: '10px', border: `1px solid ${accent}`, minHeight: 0 }}>
             <div
-              className={`flex h-full w-full flex-col justify-between px-[42px] py-[44px] ${alignClass}`}
-              style={{ border: `2px solid ${accent}` }}
+              style={{
+                display: 'grid',
+                gridTemplateRows: 'auto auto minmax(0, 1fr) auto',
+                rowGap: `${Math.max(14, Math.round(fitted.sectionGap * 0.8))}px`,
+                width: '100%',
+                height: '100%',
+                boxSizing: 'border-box',
+                padding: '36px 40px 34px',
+                border: `2px solid ${accent}`,
+              }}
             >
               <div
-                className="w-full py-[10px] text-center uppercase"
                 style={{
-                  ...kickerStyle,
+                  ...KICKER_STYLE,
+                  padding: '10px 14px',
+                  textAlign: 'center',
                   backgroundColor: accent,
                   color: getReadableText(accent),
                 }}
@@ -655,45 +602,38 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
                 {seasonWord} · {year}
               </div>
 
-              <div className={`my-auto flex w-full flex-col py-[24px] ${alignClass}`}>
-                <h2
-                  className="max-w-full break-words"
-                  style={{ ...headlineStyle, color: primary }}
-                >
-                  {greeting.headline}
-                </h2>
-                <div
-                  className="mt-[22px] h-[1px] w-[80px]"
-                  style={{ backgroundColor: accent }}
-                />
-                <p
-                  className="mt-[26px] max-w-full break-words italic"
-                  style={{ ...recipientStyle, color: accent }}
-                >
-                  {salutation}
-                </p>
-                <p
-                  className="mt-[18px] max-w-[410px] break-words"
-                  style={{ ...bodyStyle, color: secondary }}
-                >
-                  {greeting.body}
-                </p>
-              </div>
+              <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
+                <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+                <div style={{ width: '76px', height: '1px', backgroundColor: accent }} />
+              </header>
 
-              <div className={`flex w-full flex-col ${alignClass}`}>
-                <div className="mb-[18px] h-[1px] w-full" style={{ backgroundColor: cardRule }} />
-                <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: secondary }}>
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: primary }}>
-                    {sender}
-                  </p>
-                )}
-                <p className="mt-[14px] uppercase" style={{ ...footerStyle, color: accent }}>
-                  For {categoryLabel}
-                </p>
-              </div>
+              <CardMessageSection
+                salutation={salutation}
+                body={greeting.body}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                salutationColor={accent}
+                bodyColor={secondary}
+                maxBodyWidth={415}
+              />
+
+              <CardSignatureFooter
+                variant="stacked"
+                closing={greeting.closing}
+                sender={sender}
+                dateLabel={dateLabel}
+                recipientLabel={recipientLabel}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                closingColor={secondary}
+                senderColor={primary}
+                metaColor={accent}
+                ruleColor={cardRule}
+              />
             </div>
           </div>
         </div>
@@ -705,79 +645,113 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col overflow-hidden select-none"
-          style={{ backgroundColor: lightSheet, color: lightSheetInk }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto minmax(0, 1fr)',
+            backgroundColor: lightSheet,
+            color: lightSheetInk,
+          }}
         >
-          {/* Top Two-Quadrant Structural Row */}
-          <div className="flex h-[240px] w-full shrink-0" style={{ borderBottom: `2px solid ${darkSurface}` }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '196px minmax(0, 1fr)',
+              minHeight: '220px',
+              borderBottom: `2px solid ${darkSurface}`,
+            }}
+          >
             <div
-              className="flex w-[196px] shrink-0 flex-col justify-between p-[30px]"
-              style={{ backgroundColor: darkSurface, color: darkSurfaceInk }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: '28px',
+                backgroundColor: darkSurface,
+                color: darkSurfaceInk,
+              }}
             >
-              <span className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                {seasonWord}
-              </span>
-              <span className="font-serif text-[52px] leading-none tabular-nums" style={{ color: accent }}>
+              <span style={{ ...KICKER_STYLE, color: accent }}>{seasonWord}</span>
+              <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '52px', lineHeight: 1, color: accent, fontVariantNumeric: 'tabular-nums' }}>
                 {year}
               </span>
             </div>
-            <div className={`flex flex-1 flex-col justify-end p-[34px] ${alignClass}`}>
-              <p className="uppercase" style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '0.22em', color: accent }}>
-                {greeting.kicker}
-              </p>
-              <h2
-                className="mt-[10px] max-w-full break-words"
-                style={{ ...headlineStyle, fontSize: `${Math.min(t.headlineSize, 52)}px`, color: lightSheetInk }}
-              >
-                {greeting.headline}
-              </h2>
-            </div>
+
+            <header style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: '10px', padding: '28px 32px', minWidth: 0, ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, fontSize: '10px', color: accent }}>{greeting.kicker}</p>
+              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+            </header>
           </div>
 
-          {/* Lower Asymmetric Reading Bays */}
-          <div className="flex flex-1 flex-row">
-            <div
-              className="flex w-[196px] shrink-0 flex-col justify-between p-[30px]"
-              style={{ borderRight: `1px solid ${ruleOnLight}` }}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '196px minmax(0, 1fr)',
+              minHeight: 0,
+            }}
+          >
+            <aside
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                padding: '28px',
+                borderRight: `1px solid ${ruleOnLight}`,
+                minWidth: 0,
+              }}
             >
-              <div>
-                <p className="uppercase" style={{ fontSize: '9.5px', fontWeight: 600, letterSpacing: '0.2em', color: accent }}>
-                  Category
-                </p>
-                <p className="mt-[6px] text-[15px] font-semibold" style={{ color: lightSheetInk }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <p style={{ ...KICKER_STYLE, fontSize: '9.5px', color: accent }}>Category</p>
+                <p style={{ margin: 0, fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif', fontSize: '15px', fontWeight: 600, color: lightSheetInk }}>
                   {categoryLabel}
                 </p>
               </div>
-              <div>
-                <div className="mb-[14px] h-[3px] w-[32px]" style={{ backgroundColor: accent }} />
-                <p className="uppercase tabular-nums" style={{ ...footerStyle, color: lightSheetMuted }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ width: '32px', height: '3px', backgroundColor: accent }} />
+                <p style={{ ...KICKER_STYLE, fontSize: `${fitted.metaSize}px`, fontWeight: 500, letterSpacing: '0.16em', color: lightSheetMuted, fontVariantNumeric: 'tabular-nums' }}>
                   {seasonMonth}
                   <br />
                   {year}
                 </p>
               </div>
-            </div>
+            </aside>
 
-            <div className={`flex min-w-0 flex-1 flex-col justify-between p-[36px] ${alignClass}`}>
-              <div className={`flex w-full flex-col ${alignClass}`}>
-                <p className="max-w-full break-words" style={{ ...recipientStyle, color: lightSheetInk }}>
-                  {salutation}
-                </p>
-                <p className="mt-[18px] max-w-full break-words" style={{ ...bodyStyle, color: lightSheetMuted }}>
-                  {greeting.body}
-                </p>
-              </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateRows: 'minmax(0, 1fr) auto',
+                rowGap: gridGap,
+                padding: '32px 34px',
+                minHeight: 0,
+                minWidth: 0,
+              }}
+            >
+              <CardMessageSection
+                salutation={salutation}
+                body={greeting.body}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                salutationColor={lightSheetInk}
+                bodyColor={lightSheetMuted}
+                italicSalutation={false}
+              />
 
-              <div className={`flex w-full flex-col pt-[20px] ${alignClass}`} style={{ borderTop: `1px solid ${ruleOnLight}` }}>
-                <p style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: lightSheetMuted }}>
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p className="mt-[4px] max-w-full break-words" style={{ ...footerSenderStyle, color: lightSheetInk }}>
-                    {sender}
-                  </p>
-                )}
-              </div>
+              <CardSignatureFooter
+                variant="compact"
+                closing={greeting.closing}
+                sender={sender}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                closingColor={lightSheetMuted}
+                senderColor={lightSheetInk}
+                metaColor={accent}
+                ruleColor={ruleOnLight}
+                italicClosing={false}
+              />
             </div>
           </div>
         </div>
@@ -789,52 +763,58 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] items-center justify-center overflow-hidden p-[48px] select-none"
-          style={{ backgroundColor: darkSurface }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'flex',
+            padding: '44px',
+            backgroundColor: darkSurface,
+          }}
         >
-          <div
-            className="flex h-full w-full flex-col justify-between p-[14px]"
-            style={{ backgroundColor: lightSheet, border: `2px solid ${accent}` }}
-          >
+          <div style={{ display: 'flex', flex: 1, padding: '12px', backgroundColor: lightSheet, border: `2px solid ${accent}`, minHeight: 0 }}>
             <div
-              className={`flex h-full w-full flex-col justify-between px-[38px] py-[40px] ${alignClass}`}
-              style={{ border: `1px solid ${ruleOnLight}` }}
+              style={{
+                display: 'grid',
+                gridTemplateRows: 'auto minmax(0, 1fr) auto',
+                rowGap: gridGap,
+                width: '100%',
+                height: '100%',
+                boxSizing: 'border-box',
+                padding: '36px 38px',
+                border: `1px solid ${ruleOnLight}`,
+              }}
             >
-              <div className={`flex w-full flex-col ${alignClass}`}>
-                <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-                  {seasonWord} · {year}
-                </p>
-                <h2
-                  className="mt-[20px] max-w-full break-words"
-                  style={{ ...headlineStyle, color: lightSheetInk }}
-                >
-                  {greeting.headline}
-                </h2>
-              </div>
+              <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
+                <p style={{ ...KICKER_STYLE, color: accent }}>{seasonWord} · {year}</p>
+                <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+              </header>
 
-              <div className={`my-auto flex w-full flex-col py-[22px] ${alignClass}`}>
-                <p className="max-w-full break-words italic" style={{ ...recipientStyle, color: lightSheetInk }}>
-                  {salutation}
-                </p>
-                <p className="mt-[18px] max-w-full break-words" style={{ ...bodyStyle, color: lightSheetMuted }}>
-                  {greeting.body}
-                </p>
-              </div>
+              <CardMessageSection
+                salutation={salutation}
+                body={greeting.body}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                salutationColor={lightSheetInk}
+                bodyColor={lightSheetMuted}
+              />
 
-              <div className={`flex w-full flex-col ${alignClass}`}>
-                <div className="mb-[18px] h-[1px] w-[56px]" style={{ backgroundColor: accent }} />
-                <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: lightSheetMuted }}>
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p className="mt-[4px] max-w-full break-words" style={{ ...footerSenderStyle, color: lightSheetInk }}>
-                    {sender}
-                  </p>
-                )}
-                <p className="mt-[14px] uppercase" style={{ ...footerStyle, color: accent }}>
-                  For {categoryLabel}
-                </p>
-              </div>
+              <CardSignatureFooter
+                variant="stacked"
+                closing={greeting.closing}
+                sender={sender}
+                dateLabel={dateLabel}
+                recipientLabel={recipientLabel}
+                fontFamily={fontFamily}
+                fontWeight={fontWeight}
+                align={t.textAlign}
+                fitted={fitted}
+                closingColor={lightSheetMuted}
+                senderColor={lightSheetInk}
+                metaColor={accent}
+                accentBarColor={accent}
+                topBorder={false}
+              />
             </div>
           </div>
         </div>
@@ -846,59 +826,67 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="relative flex h-[750px] w-[600px] flex-col overflow-hidden bg-navy-950 select-none"
+          style={{ ...ROOT_STYLE, backgroundColor: '#0A1514' }}
         >
           <img
             src={TEMPLATE_PHOTOS.solstice}
             alt="Evergreen branch still life"
-            className="absolute inset-0 h-full w-full object-cover"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
           <div
-            className="absolute inset-0"
             style={{
+              position: 'absolute',
+              inset: 0,
               background:
-                'linear-gradient(180deg, rgba(14,22,20,0.62) 0%, rgba(14,22,20,0.34) 55%, rgba(14,22,20,0.72) 100%)',
+                'linear-gradient(180deg, rgba(14,22,20,0.68) 0%, rgba(14,22,20,0.38) 54%, rgba(14,22,20,0.82) 100%)',
             }}
           />
-          <div className={`relative z-10 flex h-full w-full flex-col justify-between px-[54px] py-[52px] ${alignClass}`}>
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: '#E2C98E' }}>
-                {greeting.kicker} · {year}
-              </p>
-              <h2
-                className="mt-[18px] max-w-full break-words"
-                style={{ ...headlineStyle, color: '#FAF7F0' }}
-              >
-                {greeting.headline}
-              </h2>
-              <div className="mt-[22px] h-[1px] w-[52px]" style={{ backgroundColor: '#E2C98E' }} />
-              <p
-                className="mt-[24px] max-w-full break-words italic"
-                style={{ ...recipientStyle, color: '#FAF7F0' }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[14px] max-w-[430px] break-words"
-                style={{ ...bodyStyle, color: '#EFECE3' }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 10,
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              padding: '50px 54px 46px',
+            }}
+          >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: '#E2C98E' }}>{greeting.kicker} · {year}</p>
+              <h2 style={{ ...headlineCss, color: '#FAF7F0' }}>{greeting.headline}</h2>
+              <div style={{ width: '52px', height: '1px', backgroundColor: '#E2C98E' }} />
+            </header>
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: '#E2C98E' }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: '#FFFFFF' }}>
-                  {sender}
-                </p>
-              )}
-              <p className="mt-[12px] uppercase tabular-nums" style={{ ...footerStyle, color: '#E4DFD5' }}>
-                {seasonMonth} {year} · For {categoryLabel}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor="#FAF7F0"
+              bodyColor="#EFECE3"
+              maxBodyWidth={440}
+            />
+
+            <CardSignatureFooter
+              variant="stacked"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={dateLabel}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor="#E2C98E"
+              senderColor="#FFFFFF"
+              metaColor="#E4DFD5"
+              ruleColor="rgba(226,201,142,0.45)"
+            />
           </div>
         </div>
       );
@@ -909,59 +897,67 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="relative flex h-[750px] w-[600px] flex-col overflow-hidden bg-navy-950 select-none"
+          style={{ ...ROOT_STYLE, backgroundColor: '#0A121A' }}
         >
           <img
             src={TEMPLATE_PHOTOS.candlelight}
             alt="Minimal ivory beeswax taper candles"
-            className="absolute inset-0 h-full w-full object-cover"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
           <div
-            className="absolute inset-0"
             style={{
+              position: 'absolute',
+              inset: 0,
               background:
-                'linear-gradient(180deg, rgba(12,20,28,0.68) 0%, rgba(12,20,28,0.28) 54%, rgba(12,20,28,0.78) 100%)',
+                'linear-gradient(180deg, rgba(12,20,28,0.72) 0%, rgba(12,20,28,0.34) 54%, rgba(12,20,28,0.84) 100%)',
             }}
           />
-          <div className={`relative z-10 flex h-full w-full flex-col justify-between px-[56px] py-[50px] ${alignClass}`}>
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase tabular-nums" style={{ ...kickerStyle, color: '#DEC38C' }}>
-                {seasonWord} · {year}
-              </p>
-              <h2
-                className="mt-[14px] max-w-full break-words"
-                style={{ ...headlineStyle, color: '#FFFFFF' }}
-              >
-                {greeting.headline}
-              </h2>
-              <p
-                className="mt-[22px] max-w-full break-words italic"
-                style={{ ...recipientStyle, color: '#DEC38C' }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[12px] max-w-[420px] break-words"
-                style={{ ...bodyStyle, color: '#F2EEE6' }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 10,
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              padding: '48px 54px 44px',
+            }}
+          >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: '#DEC38C' }}>{seasonWord} · {year}</p>
+              <h2 style={{ ...headlineCss, color: '#FFFFFF' }}>{greeting.headline}</h2>
+            </header>
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <div className="mb-[14px] h-[1px] w-[44px]" style={{ backgroundColor: '#DEC38C' }} />
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: '#EFECE3' }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: '#FFFFFF' }}>
-                  {sender}
-                </p>
-              )}
-              <p className="mt-[10px] uppercase" style={{ ...footerStyle, color: '#DEC38C' }}>
-                For {categoryLabel}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor="#DEC38C"
+              bodyColor="#F2EEE6"
+              maxBodyWidth={430}
+            />
+
+            <CardSignatureFooter
+              variant="stacked"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={dateLabel}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor="#EFECE3"
+              senderColor="#FFFFFF"
+              metaColor="#DEC38C"
+              accentBarColor="#DEC38C"
+              topBorder={false}
+            />
           </div>
         </div>
       );
@@ -972,60 +968,66 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="relative flex h-[750px] w-[600px] flex-col overflow-hidden bg-navy-950 select-none"
+          style={{ ...ROOT_STYLE, backgroundColor: '#08111F' }}
         >
           <img
             src={TEMPLATE_PHOTOS.nocturne}
             alt="Snow-dusted pine needles against twilight blue sky"
-            className="absolute inset-0 h-full w-full object-cover"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
           <div
-            className="absolute inset-0"
             style={{
+              position: 'absolute',
+              inset: 0,
               background:
-                'linear-gradient(180deg, rgba(9,18,34,0.56) 0%, rgba(9,18,34,0.22) 58%, rgba(9,18,34,0.78) 100%)',
+                'linear-gradient(180deg, rgba(9,18,34,0.62) 0%, rgba(9,18,34,0.28) 54%, rgba(9,18,34,0.84) 100%)',
             }}
           />
-          <div className={`relative z-10 flex h-full w-full flex-col justify-between px-[54px] py-[54px] ${alignClass}`}>
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: '#DAC294' }}>
-                {greeting.kicker}
-              </p>
-              <h2
-                className="mt-[16px] max-w-full break-words"
-                style={{ ...headlineStyle, color: '#FFFFFF' }}
-              >
-                {greeting.headline}
-              </h2>
-              <p
-                className="mt-[26px] max-w-full break-words italic"
-                style={{ ...recipientStyle, color: '#DAC294' }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[16px] max-w-[430px] break-words"
-                style={{ ...bodyStyle, color: '#ECE8DE' }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 10,
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              padding: '50px 54px 46px',
+            }}
+          >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: '#DAC294' }}>{greeting.kicker}</p>
+              <h2 style={{ ...headlineCss, color: '#FFFFFF' }}>{greeting.headline}</h2>
+            </header>
 
-            <div className="flex items-end justify-between gap-4 border-t border-white/25 pt-[18px]">
-              <div className="min-w-0">
-                <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: '#DAC294' }}>
-                  {greeting.closing}
-                </p>
-                {sender && (
-                  <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: '#FFFFFF' }}>
-                    {sender}
-                  </p>
-                )}
-              </div>
-              <p className="shrink-0 uppercase tabular-nums" style={{ ...footerStyle, color: '#E2DDD1' }}>
-                {seasonMonth} {year}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor="#DAC294"
+              bodyColor="#ECE8DE"
+              maxBodyWidth={440}
+            />
+
+            <CardSignatureFooter
+              variant="split"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={dateLabel}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor="#DAC294"
+              senderColor="#FFFFFF"
+              metaColor="#E2DDD1"
+              ruleColor="rgba(255,255,255,0.3)"
+            />
           </div>
         </div>
       );
@@ -1036,114 +1038,145 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="relative flex h-[750px] w-[600px] flex-col overflow-hidden bg-cream-50 select-none"
+          style={{ ...ROOT_STYLE, backgroundColor: '#FAF6EE' }}
         >
           <img
             src={TEMPLATE_PHOTOS.goldfoil}
             alt="Archival cotton paper with evergreen shadow"
-            className="absolute inset-0 h-full w-full object-cover"
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
-          <div className="absolute inset-0 bg-[#FAF6EE]/30" />
-          <div className={`relative z-10 flex h-full w-full flex-col justify-between px-[68px] py-[74px] ${alignClass}`}>
-            <div className={`mt-[88px] flex w-full flex-col ${alignClass}`}>
-              <p className="uppercase" style={{ ...kickerStyle, color: '#8A6B32' }}>
-                {greeting.kicker}
-              </p>
-              <h2
-                className="mt-[16px] max-w-full break-words"
-                style={{ ...headlineStyle, color: '#142236' }}
-              >
-                {greeting.headline}
-              </h2>
-              <div className="mt-[22px] h-[1px] w-[54px] bg-[#9C7835]" />
-              <p
-                className="mt-[24px] max-w-full break-words italic"
-                style={{ ...recipientStyle, color: '#142236' }}
-              >
-                {salutation}
-              </p>
-              <p
-                className="mt-[16px] max-w-[400px] break-words"
-                style={{ ...bodyStyle, color: '#2B3646' }}
-              >
-                {greeting.body}
-              </p>
-            </div>
+          <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(250,246,238,0.38)' }} />
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 10,
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: `${Math.max(14, Math.round(fitted.sectionGap * 0.85))}px`,
+              width: '100%',
+              height: '100%',
+              boxSizing: 'border-box',
+              padding: '150px 68px 66px',
+            }}
+          >
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
+              <p style={{ ...KICKER_STYLE, color: '#8A6B32' }}>{greeting.kicker}</p>
+              <h2 style={{ ...headlineCss, color: '#142236' }}>{greeting.headline}</h2>
+              <div style={{ width: '52px', height: '1px', backgroundColor: '#9C7835' }} />
+            </header>
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: '#475261' }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: '#142236' }}>
-                  {sender}
-                </p>
-              )}
-              <p className="mt-[14px] uppercase tabular-nums" style={{ ...footerStyle, color: '#8A6B32' }}>
-                {seasonMonth} {year} · For {categoryLabel}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor="#142236"
+              bodyColor="#2B3646"
+              maxBodyWidth={410}
+            />
+
+            <CardSignatureFooter
+              variant="stacked"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={dateLabel}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor="#475261"
+              senderColor="#142236"
+              metaColor="#8A6B32"
+              ruleColor="rgba(20,34,54,0.2)"
+            />
           </div>
         </div>
       );
     }
 
-    // 14. Cantilever — Modern Asymmetrical Overlapping Panel
+    // 14. Cantilever — Modern Asymmetrical Overlapping Panel (Pure CSS Grid, ZERO absolute text)
     if (config.templateId === 'cantilever') {
       return (
         <div
           ref={ref}
-          className="relative flex h-[750px] w-[600px] flex-col overflow-hidden select-none"
-          style={{ backgroundColor: darkSurface }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateColumns: '56px minmax(0, 1fr)',
+            gridTemplateRows: '124px minmax(0, 1fr) 42px',
+            backgroundColor: darkSurface,
+          }}
         >
-          {/* Upper Dark Field */}
-          <div className="flex h-[240px] w-full shrink-0 items-start justify-between px-[48px] pt-[50px]">
-            <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-              {greeting.kicker}
-            </p>
-            <span className="font-serif text-[46px] leading-none tabular-nums" style={{ color: accent }}>
+          {/* Top Kicker & Year Row on Dark Structural Field */}
+          <div
+            style={{
+              gridColumn: '1 / 3',
+              gridRow: '1 / 2',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 46px',
+              boxSizing: 'border-box',
+            }}
+          >
+            <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+            <span style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: '46px', lineHeight: 1, color: accent, fontVariantNumeric: 'tabular-nums' }}>
               {year}
             </span>
           </div>
 
-          {/* Asymmetrical Overlapping Pure White Sheet */}
+          {/* Asymmetrical White Sheet occupying Grid Row 2, Column 2 */}
           <div
-            className={`absolute top-[132px] right-0 bottom-[42px] left-[58px] flex flex-col justify-between px-[46px] py-[48px] ${alignClass}`}
-            style={{ backgroundColor: lightSheet, borderLeft: `4px solid ${accent}` }}
+            style={{
+              gridColumn: '2 / 3',
+              gridRow: '2 / 3',
+              display: 'grid',
+              gridTemplateRows: 'auto minmax(0, 1fr) auto',
+              rowGap: `${Math.max(14, Math.round(fitted.sectionGap * 0.85))}px`,
+              padding: '42px 44px 38px',
+              boxSizing: 'border-box',
+              minHeight: 0,
+              minWidth: 0,
+              backgroundColor: lightSheet,
+              borderLeft: `4px solid ${accent}`,
+            }}
           >
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <h2
-                className="max-w-full break-words"
-                style={{ ...headlineStyle, fontSize: `${Math.min(t.headlineSize, 54)}px`, color: lightSheetInk }}
-              >
-                {greeting.headline}
-              </h2>
-              <div className="mt-[22px] h-[1px] w-full" style={{ backgroundColor: ruleOnLight }} />
-            </div>
+            <header style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '18px', borderBottom: `1px solid ${ruleOnLight}`, ...alignCss }}>
+              <h2 style={{ ...headlineCss, color: lightSheetInk }}>{greeting.headline}</h2>
+            </header>
 
-            <div className={`my-auto flex w-full flex-col py-[24px] ${alignClass}`}>
-              <p className="max-w-full break-words" style={{ ...recipientStyle, color: accent }}>
-                {salutation}
-              </p>
-              <p className="mt-[18px] max-w-full break-words" style={{ ...bodyStyle, color: lightSheetMuted }}>
-                {greeting.body}
-              </p>
-            </div>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor={accent}
+              bodyColor={lightSheetMuted}
+              italicSalutation={false}
+            />
 
-            <div className={`flex w-full flex-col ${alignClass}`}>
-              <div className="mb-[18px] h-[1px] w-[48px]" style={{ backgroundColor: accent }} />
-              <p style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: lightSheetMuted }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] max-w-full break-words" style={{ ...footerSenderStyle, color: lightSheetInk }}>
-                  {sender}
-                </p>
-              )}
-              <p className="mt-[14px] uppercase" style={{ ...footerStyle, color: accent }}>
-                {seasonWord} · For {categoryLabel}
-              </p>
-            </div>
+            <CardSignatureFooter
+              variant="stacked"
+              closing={greeting.closing}
+              sender={sender}
+              dateLabel={seasonWord}
+              recipientLabel={recipientLabel}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor={lightSheetMuted}
+              senderColor={lightSheetInk}
+              metaColor={accent}
+              accentBarColor={accent}
+              topBorder={false}
+              italicClosing={false}
+            />
           </div>
         </div>
       );
@@ -1154,62 +1187,56 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
       return (
         <div
           ref={ref}
-          className="flex h-[750px] w-[600px] flex-col justify-between overflow-hidden px-[54px] py-[56px] select-none"
-          style={{ backgroundColor: bg, color: primary }}
+          style={{
+            ...ROOT_STYLE,
+            display: 'grid',
+            gridTemplateRows: 'auto auto minmax(0, 1fr) auto',
+            rowGap: gridGap,
+            padding: '50px 54px 48px',
+            backgroundColor: bg,
+            color: primary,
+          }}
         >
-          {/* Rule-flanked Traditional Year Crest */}
-          <div className="flex w-full items-center gap-[18px]">
-            <div className="h-[1px] flex-1" style={{ backgroundColor: accent }} />
-            <span
-              className="uppercase tabular-nums"
-              style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.26em', color: accent }}
-            >
+          <div style={{ display: 'flex', width: '100%', alignItems: 'center', gap: '18px' }}>
+            <div style={{ height: '1px', flex: 1, backgroundColor: accent }} />
+            <span style={{ ...KICKER_STYLE, fontSize: '11px', letterSpacing: '0.26em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
               {year}
             </span>
-            <div className="h-[1px] flex-1" style={{ backgroundColor: accent }} />
+            <div style={{ height: '1px', flex: 1, backgroundColor: accent }} />
           </div>
 
-          <div className={`my-auto flex w-full flex-col py-[26px] ${alignClass}`}>
-            <p className="uppercase" style={{ ...kickerStyle, color: secondary }}>
-              {greeting.kicker}
-            </p>
-            <h2
-              className="mt-[18px] max-w-full break-words"
-              style={{ ...headlineStyle, color: primary }}
-            >
-              {greeting.headline}
-            </h2>
-            <p
-              className="mt-[34px] max-w-full break-words italic"
-              style={{ ...recipientStyle, color: accent }}
-            >
-              {salutation}
-            </p>
-            <p
-              className="mt-[18px] max-w-[420px] break-words"
-              style={{ ...bodyStyle, color: secondary }}
-            >
-              {greeting.body}
-            </p>
-          </div>
+          <header style={{ display: 'flex', flexDirection: 'column', gap: '14px', ...alignCss }}>
+            <p style={{ ...KICKER_STYLE, color: secondary }}>{greeting.kicker}</p>
+            <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+          </header>
 
-          {/* Boxed Traditional Edition Footer */}
-          <div
-            className={`flex w-full flex-col px-[24px] py-[20px] ${alignClass}`}
-            style={{ border: `1px solid ${cardRule}` }}
-          >
-            <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: secondary }}>
-              {greeting.closing}
-            </p>
-            {sender && (
-              <p className="mt-[4px] break-words" style={{ ...footerSenderStyle, color: primary }}>
-                {sender}
-              </p>
-            )}
-            <p className="mt-[10px] uppercase tabular-nums" style={{ ...footerStyle, color: accent }}>
-              {seasonMonth} {year} · For {categoryLabel}
-            </p>
-          </div>
+          <CardMessageSection
+            salutation={salutation}
+            body={greeting.body}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            salutationColor={accent}
+            bodyColor={secondary}
+            maxBodyWidth={425}
+          />
+
+          <CardSignatureFooter
+            variant="stacked"
+            closing={greeting.closing}
+            sender={sender}
+            dateLabel={dateLabel}
+            recipientLabel={recipientLabel}
+            fontFamily={fontFamily}
+            fontWeight={fontWeight}
+            align={t.textAlign}
+            fitted={fitted}
+            closingColor={secondary}
+            senderColor={primary}
+            metaColor={accent}
+            boxedBorderColor={cardRule}
+          />
         </div>
       );
     }
@@ -1218,77 +1245,127 @@ export const GreetingCard = forwardRef<HTMLDivElement, GreetingCardProps>(
     return (
       <div
         ref={ref}
-        className="flex h-[750px] w-[600px] flex-col overflow-hidden px-[42px] py-[48px] select-none"
-        style={{ backgroundColor: bg, color: primary }}
+        style={{
+          ...ROOT_STYLE,
+          display: 'grid',
+          gridTemplateRows: 'auto minmax(0, 1fr) auto',
+          padding: '44px 40px',
+          backgroundColor: bg,
+          color: primary,
+        }}
       >
-        <div
-          className={`flex w-full flex-col pb-[30px] ${alignClass}`}
-          style={{ borderBottom: `1px solid ${accent}` }}
+        <header
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+            paddingBottom: '24px',
+            borderBottom: `1px solid ${accent}`,
+            ...alignCss,
+          }}
         >
-          <p className="uppercase" style={{ ...kickerStyle, color: accent }}>
-            {greeting.kicker}
-          </p>
-          <h2
-            className="mt-[14px] max-w-full break-words"
-            style={{ ...headlineStyle, color: primary }}
-          >
-            {greeting.headline}
-          </h2>
-        </div>
+          <p style={{ ...KICKER_STYLE, color: accent }}>{greeting.kicker}</p>
+          <h2 style={{ ...headlineCss, color: primary }}>{greeting.headline}</h2>
+        </header>
 
-        <div className="flex flex-1 flex-row">
-          <div
-            className="flex w-[74px] shrink-0 flex-col justify-between py-[28px] pr-[12px]"
-            style={{ borderRight: `1px solid ${cardRule}` }}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '74px minmax(0, 1fr) 74px',
+            minHeight: 0,
+          }}
+        >
+          <aside
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              padding: '24px 12px 24px 0',
+              borderRight: `1px solid ${cardRule}`,
+            }}
           >
-            <span className="uppercase tabular-nums" style={{ fontSize: '9.5px', letterSpacing: '0.18em', color: accent }}>
+            <span style={{ ...KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent, fontVariantNumeric: 'tabular-nums' }}>
               {year}
             </span>
-            <span className="uppercase" style={{ fontSize: '9px', letterSpacing: '0.18em', color: secondary }}>
+            <span style={{ ...KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.14em', color: secondary }}>
               {seasonWord}
             </span>
-          </div>
-
-          <div className={`flex min-w-0 flex-1 flex-col justify-between px-[28px] py-[34px] ${alignClass}`}>
-            <div className={`my-auto flex w-full flex-col ${alignClass}`}>
-              <p className="max-w-full break-words italic" style={{ ...recipientStyle, color: accent }}>
-                {salutation}
-              </p>
-              <p className="mt-[20px] max-w-full break-words" style={{ ...bodyStyle, color: secondary }}>
-                {greeting.body}
-              </p>
-            </div>
-
-            <div className={`flex w-full flex-col pt-[22px] ${alignClass}`}>
-              <p className="italic" style={{ fontFamily, fontSize: `${Math.max(14, t.footerSize + 4)}px`, color: secondary }}>
-                {greeting.closing}
-              </p>
-              {sender && (
-                <p className="mt-[4px] max-w-full break-words" style={{ ...footerSenderStyle, color: primary }}>
-                  {sender}
-                </p>
-              )}
-            </div>
-          </div>
+          </aside>
 
           <div
-            className="flex w-[74px] shrink-0 flex-col justify-between py-[28px] pl-[12px] text-right"
-            style={{ borderLeft: `1px solid ${cardRule}` }}
+            style={{
+              display: 'grid',
+              gridTemplateRows: 'minmax(0, 1fr) auto',
+              rowGap: gridGap,
+              padding: '28px 24px',
+              minHeight: 0,
+              minWidth: 0,
+            }}
           >
-            <span className="uppercase" style={{ fontSize: '9.5px', letterSpacing: '0.18em', color: accent }}>
+            <CardMessageSection
+              salutation={salutation}
+              body={greeting.body}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              salutationColor={accent}
+              bodyColor={secondary}
+            />
+
+            <CardSignatureFooter
+              variant="compact"
+              closing={greeting.closing}
+              sender={sender}
+              fontFamily={fontFamily}
+              fontWeight={fontWeight}
+              align={t.textAlign}
+              fitted={fitted}
+              closingColor={secondary}
+              senderColor={primary}
+              metaColor={accent}
+              topBorder={false}
+            />
+          </div>
+
+          <aside
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              padding: '24px 0 24px 12px',
+              borderLeft: `1px solid ${cardRule}`,
+              textAlign: 'right',
+            }}
+          >
+            <span style={{ ...KICKER_STYLE, fontSize: '9.5px', letterSpacing: '0.16em', color: accent }}>
               {seasonMonth.slice(0, 3)}
             </span>
-            <span className="uppercase" style={{ fontSize: '9px', letterSpacing: '0.16em', color: secondary }}>
+            <span style={{ ...KICKER_STYLE, fontSize: '9px', fontWeight: 500, letterSpacing: '0.12em', color: secondary }}>
               {categoryLabel}
             </span>
-          </div>
+          </aside>
         </div>
 
         <div
-          className={`flex w-full items-center pt-[16px] ${justifyClass}`}
-          style={{ borderTop: `1px solid ${accent}` }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: t.textAlign === 'left' ? 'flex-start' : t.textAlign === 'right' ? 'flex-end' : 'center',
+            paddingTop: '14px',
+            borderTop: `1px solid ${accent}`,
+          }}
         >
-          <span className="uppercase tabular-nums" style={{ ...footerStyle, color: accent }}>
+          <span
+            style={{
+              ...KICKER_STYLE,
+              fontSize: `${fitted.metaSize}px`,
+              fontWeight: 500,
+              letterSpacing: '0.18em',
+              color: accent,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
             {seasonWord} Edition · {year}
           </span>
         </div>

@@ -1,4 +1,4 @@
-import { toPng } from 'html-to-image';
+import { getFontEmbedCSS, toPng } from 'html-to-image';
 import {
   CardConfig,
   getActiveGreeting,
@@ -8,6 +8,8 @@ import {
 export const EXPORT_WIDTH = 600;
 export const EXPORT_HEIGHT = 750;
 export const EXPORT_PIXEL_RATIO = 2; // Exact 1200 x 1500 px PNG output
+
+let cachedFontEmbedCss: string | null = null;
 
 function slugify(value: string): string {
   return value
@@ -24,6 +26,18 @@ export function getCardFilename(config: CardConfig): string {
   return `${occasionSlug}-${config.templateId}-${targetSlug || 'greeting'}.png`;
 }
 
+function waitForAnimationFrames(count = 2): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count;
+    const step = () => {
+      remaining -= 1;
+      if (remaining <= 0) resolve();
+      else requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 export async function waitForCardFonts(): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
   try {
@@ -31,17 +45,22 @@ export async function waitForCardFonts(): Promise<void> {
       document.fonts.load('400 20px "Cormorant Garamond"'),
       document.fonts.load('500 48px "Cormorant Garamond"'),
       document.fonts.load('700 48px "Cormorant Garamond"'),
-      document.fonts.load('italic 500 24px "Cormorant Garamond"'),
+      document.fonts.load('italic 400 20px "Cormorant Garamond"'),
+      document.fonts.load('italic 500 28px "Cormorant Garamond"'),
       document.fonts.load('400 20px "Playfair Display"'),
       document.fonts.load('500 48px "Playfair Display"'),
       document.fonts.load('700 48px "Playfair Display"'),
+      document.fonts.load('italic 400 20px "Playfair Display"'),
       document.fonts.load('400 20px "Lora"'),
       document.fonts.load('500 48px "Lora"'),
       document.fonts.load('700 48px "Lora"'),
+      document.fonts.load('italic 400 20px "Lora"'),
       document.fonts.load('400 20px "Libre Baskerville"'),
       document.fonts.load('700 48px "Libre Baskerville"'),
+      document.fonts.load('italic 400 20px "Libre Baskerville"'),
       document.fonts.load('400 18px "Plus Jakarta Sans"'),
       document.fonts.load('500 24px "Plus Jakarta Sans"'),
+      document.fonts.load('600 12px "Plus Jakarta Sans"'),
       document.fonts.load('700 44px "Plus Jakarta Sans"'),
       document.fonts.load('400 18px "DM Sans"'),
       document.fonts.load('500 24px "DM Sans"'),
@@ -74,27 +93,56 @@ async function waitForImagesInNode(node: HTMLElement): Promise<void> {
   );
 }
 
+async function resolveFontEmbedCss(node: HTMLElement): Promise<string | undefined> {
+  if (cachedFontEmbedCss) return cachedFontEmbedCss;
+  try {
+    const css = await getFontEmbedCSS(node);
+    if (css && css.trim().length > 0) {
+      cachedFontEmbedCss = css;
+      return css;
+    }
+  } catch {
+    // Cross-origin font sheet access blocked in some sandboxes
+  }
+  return undefined;
+}
+
 export async function exportCardNodeToPng(
   node: HTMLElement,
   config: CardConfig,
 ): Promise<string> {
-  await Promise.all([waitForCardFonts(), waitForImagesInNode(node)]);
+  await waitForCardFonts();
+  await waitForImagesInNode(node);
+  await waitForAnimationFrames(2);
+
+  const fontEmbedCSS = await resolveFontEmbedCss(node);
+
+  const baseOptions = {
+    width: EXPORT_WIDTH,
+    height: EXPORT_HEIGHT,
+    canvasWidth: EXPORT_WIDTH * EXPORT_PIXEL_RATIO,
+    canvasHeight: EXPORT_HEIGHT * EXPORT_PIXEL_RATIO,
+    pixelRatio: EXPORT_PIXEL_RATIO,
+    cacheBust: false,
+    style: {
+      transform: 'none',
+      margin: '0',
+      opacity: '1',
+      top: '0',
+      left: '0',
+    },
+  };
 
   let dataUrl: string;
   try {
     dataUrl = await toPng(node, {
-      width: EXPORT_WIDTH,
-      height: EXPORT_HEIGHT,
-      pixelRatio: EXPORT_PIXEL_RATIO,
-      cacheBust: true,
+      ...baseOptions,
+      ...(fontEmbedCSS ? { fontEmbedCSS } : {}),
     });
   } catch {
-    // Retry without external stylesheet embedding if sandbox restricts CORS font reading
+    // Fallback without font embedding only if sandbox forbids reading stylesheet rules
     dataUrl = await toPng(node, {
-      width: EXPORT_WIDTH,
-      height: EXPORT_HEIGHT,
-      pixelRatio: EXPORT_PIXEL_RATIO,
-      cacheBust: true,
+      ...baseOptions,
       skipFonts: true,
     });
   }
