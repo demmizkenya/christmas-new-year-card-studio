@@ -1,0 +1,6 @@
+{
+  "name": "Christmas & New Year Card Studio",
+  "description": "Design, personalize, download, and share refined Christmas and New Year greeting cards for learners, tutors, friends, and family.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
